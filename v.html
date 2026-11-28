@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>엘리베이터 시뮬레이션</title>
+  <title>Elevator Simulation</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -15,7 +15,7 @@
     main { width: min(960px, 94vw); margin: 32px auto; }
     h1 { font-size: 25px; }
     .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-    button, input { font: inherit; }
+    button, input, select { font: inherit; }
     button { padding: 6px 12px; }
     #seek { width: 100%; margin: 16px 0; }
     .viewport { overflow: auto; border: 1px solid #334155; border-radius: 10px; }
@@ -27,18 +27,26 @@
 </head>
 <body>
 <main>
-  <h1>엘리베이터 시뮬레이션</h1>
+  <h1>Elevator Simulation</h1>
   <div class="controls">
-    <label>결과 파일 <input id="file" type="file" accept=".json,application/json"></label>
-    <button id="play" disabled>재생</button>
-    <button id="reset" disabled>처음으로</button>
-    <output id="clock">0.0초</output>
+    <label>Result file <input id="file" type="file" accept=".json,application/json"></label>
+    <button id="play" disabled>Play</button>
+    <button id="reset" disabled>Reset</button>
+    <label>Speed
+      <select id="speed" disabled>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+        <option value="8">8×</option>
+      </select>
+    </label>
+    <output id="clock">0.0 s</output>
   </div>
   <input id="seek" type="range" min="0" max="0" step="any"
-         aria-label="재생 위치" disabled>
+         aria-label="Playback position" disabled>
   <p id="error" role="alert"></p>
   <div class="viewport">
-    <canvas id="scene" width="680" height="100" aria-label="층별 엘리베이터 운행 화면"></canvas>
+    <canvas id="scene" width="680" height="100" aria-label="Elevator playback by floor"></canvas>
   </div>
   <p id="summary"></p>
 </main>
@@ -50,6 +58,8 @@
   const rowHeight = 62;
   const shaftWidth = 110;
   const sceneTop = 38;
+  const labelFont = "13px system-ui, sans-serif";
+  const arrivalsOffset = 245;
 
   let trace = null;
   let time = 0;
@@ -63,7 +73,7 @@
 
   function label(text, x, y, color = "#edf4ff") {
     ctx.fillStyle = color;
-    ctx.font = "13px system-ui, sans-serif";
+    ctx.font = labelFont;
     ctx.fillText(text, x, y);
   }
 
@@ -71,7 +81,7 @@
     if (!trace) return;
     const { events, floors, count, destinations, duration } = trace;
     const cars = Array.from({ length: count }, () => ({
-      floor: 1, open: 0, action: null, passengers: new Set()
+      action: null, passengers: new Set()
     }));
     const waiting = new Map();
     const arrived = new Map();
@@ -95,44 +105,40 @@
         case "action_start":
           car.action = event;
           break;
-        case "action_end":
-          car.floor = event.floor;
-          car.open = event.command === "o" ? 1 : 0;
-          car.action = null;
-          break;
       }
     }
 
     const floorY = floor => sceneTop + (floors - floor) * rowHeight;
     const hall = 62 + count * shaftWidth;
     box(0, 0, canvas.width, canvas.height, "#172232");
-    label("대기 승객 → 목적층", hall + 8, 24, "#fcd34d");
-    label("하차", hall + 245, 24, "#86efac");
+    label("Drop-offs", hall + arrivalsOffset, 24, "#86efac");
 
     for (let floor = 1; floor <= floors; floor++) {
       const y = floorY(floor);
       box(0, y + rowHeight - 1, canvas.width, 1, "#334155");
-      label(`${floor}층`, 14, y + 35);
+      label(`${floor}`, 14, y + 35);
 
       const queued = [...waiting].filter(([, at]) => at === floor);
       const visible = queued.slice(0, 3).map(([id]) =>
-        `#${id}→${destinations.get(id) ?? "?"}층`
+        `#${id}→${destinations.get(id) ?? "?"}`
       );
-      if (queued.length > 3) visible.push(`외 ${queued.length - 3}명`);
+      if (queued.length > 3) visible.push(`+${queued.length - 3}`);
       label(visible.join("  "), hall + 8, y + 35, "#fcd34d");
 
-      const done = [...arrived].filter(([, at]) => at === floor).length;
-      if (done) label(`${done}명 도착`, hall + 245, y + 35, "#86efac");
+      const ids = [...arrived].filter(([, at]) => at === floor).map(([id]) => `#${id}`);
+      if (ids.length) label(ids.join("  "), hall + arrivalsOffset, y + 35, "#86efac");
     }
 
     for (const [index, car] of cars.entries()) {
       const x = 58 + index * shaftWidth;
-      label(`엘리베이터 ${index + 1}`, x, 24);
+      label(`Elevator ${index + 1}`, x, 24);
       box(x, sceneTop, 90, floors * rowHeight, "#0c141f");
 
-      let { floor, open } = car;
+      let floor = 1;
+      let open = 0;
       if (car.action) {
-        const { command, time: start, ends_at: end } = car.action;
+        const { command, floor: startFloor, time: start, ends_at: end } = car.action;
+        floor = startFloor;
         const progress = Math.min(1, (time - start) / (end - start));
         if (command === "u") floor += progress;
         if (command === "d") floor -= progress;
@@ -148,11 +154,11 @@
       box(x + 80 - doorWidth, y + 3, doorWidth, 42, "#729bc5");
       box(x + 26, y + 14, 38, 20, "#12294a");
       ctx.textAlign = "center";
-      label(`${car.passengers.size}명`, x + 45, y + 29);
+      label(`${car.passengers.size}`, x + 45, y + 29);
       ctx.textAlign = "start";
     }
 
-    get("clock").value = `${time.toFixed(1)} / ${duration.toFixed(1)}초`;
+    get("clock").value = `${time.toFixed(1)} / ${duration.toFixed(1)} s`;
     get("seek").value = time;
   }
 
@@ -160,12 +166,13 @@
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     previous = null;
-    get("play").textContent = "재생";
+    get("play").textContent = "Play";
   }
 
   function tick(timestamp) {
     if (previous !== null) {
-      time = Math.min(trace.duration, time + (timestamp - previous) / 1000);
+      const speed = Number(get("speed").value);
+      time = Math.min(trace.duration, time + (timestamp - previous) * speed / 1000);
     }
     previous = timestamp;
     draw();
@@ -179,7 +186,7 @@
       return;
     }
     if (time >= trace.duration) time = 0;
-    get("play").textContent = "일시정지";
+    get("play").textContent = "Pause";
     frame = requestAnimationFrame(tick);
   });
 
@@ -203,31 +210,43 @@
     try {
       const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
       if (!Array.isArray(data.events) || !Array.isArray(data.commands)) {
-        throw new Error("--trace로 저장한 result.json을 선택해 줘.");
+        throw new Error("Choose a result JSON file generated with --trace.");
       }
 
       const events = [...data.events].sort((a, b) => a.time - b.time);
       const destinations = new Map();
+      const dropoffIds = new Map();
       let floors = 1;
       let duration = 0;
 
       for (const entry of events) {
         floors = Math.max(floors, entry.floor ?? 1);
+        if (entry.event === "action_start" && entry.command === "u") {
+          floors = Math.max(floors, entry.floor + 1);
+        }
         duration = Math.max(duration, entry.ends_at ?? entry.time);
         if (entry.event === "dropoff") {
           destinations.set(entry.passenger, entry.floor);
+          if (!dropoffIds.has(entry.floor)) dropoffIds.set(entry.floor, []);
+          dropoffIds.get(entry.floor).push(`#${entry.passenger}`);
         }
       }
 
       const count = Math.max(1, data.commands.length);
       trace = { events, floors, count, destinations, duration };
       time = 0;
-      canvas.width = 62 + count * shaftWidth + 360;
+      ctx.font = labelFont;
+      const arrivalsWidth = Math.max(0, ...Array.from(dropoffIds.values(), ids =>
+        ctx.measureText(ids.join("  ")).width
+      ));
+      canvas.width = 62 + count * shaftWidth +
+        Math.max(360, arrivalsOffset + Math.ceil(arrivalsWidth) + 16);
       canvas.height = sceneTop + floors * rowHeight;
 
       get("seek").max = duration;
       get("seek").disabled = duration === 0;
       get("play").disabled = duration === 0;
+      get("speed").disabled = duration === 0;
       get("reset").disabled = false;
       get("error").textContent = "";
 
@@ -236,13 +255,13 @@
       const longest = elapsed.reduce((max, value) => Math.max(max, value), 0);
 
       get("summary").textContent = [
-        `요청부터 하차까지 · 총합 ${total}초 · 민맥스 ${longest}초`,
-        ...data.commands.map((commands, i) => `엘리베이터 ${i + 1}  ${commands}`)
+        `Total ${total} s · Minmax ${longest} s`,
+        ...data.commands.map((commands, i) => `Elevator ${i + 1}  ${commands}`)
       ].join("\n");
 
       draw();
     } catch (error) {
-      get("error").textContent = `파일을 읽을 수 없어. ${error.message}`;
+      get("error").textContent = `Could not read the file. ${error.message}`;
     } finally {
       event.target.value = "";
     }

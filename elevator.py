@@ -48,7 +48,7 @@ def minmax(result):
     return max(result.elapsed, default=0)
 
 
-def collective(elevator, waiting, capacity, previous):
+def collective(elevator, waiting, capacity, previous, *, now=0, requests=()):
     """Serve calls ahead, reverse at the end of a sweep, and close after each stop."""
     if elevator.door_open:
         return Action("c")
@@ -79,12 +79,12 @@ def collective(elevator, waiting, capacity, previous):
 class Collective2:
     """Assign each hall call to the car with the earliest estimated pickup."""
 
-    def __call__(self, elevator, waiting, capacity, previous):
-        return collective(elevator, waiting, capacity, previous)
+    def __call__(self, elevator, waiting, capacity, previous, *, now=0, requests=()):
+        return collective(elevator, waiting, capacity, previous, now=now, requests=requests)
 
     @staticmethod
     def pickup_eta(target, elevator, waiting, capacity, direction, door_time,
-                   travel_time, now, pending):
+                   travel_time, now, pending, *, requests=()):
         elapsed = 0
         queue = list(waiting) + [target]
         action = None
@@ -119,10 +119,12 @@ collective2 = Collective2()
 
 
 def simulate(config, algorithm):
-    """algorithm(elevator, waiting, capacity, previous_direction) -> Action | None.
+    """Run a policy with keyword arguments now and requests.
 
-    None parks a closed elevator until the next event. Requests are revealed
-    at their release times, and actions already in progress run to completion.
+    requests is the full immutable schedule in input order, including future calls.
+    waiting contains released, unboarded requests available to this elevator.
+    None parks a closed elevator until the next event. Actions already in
+    progress run to completion.
     """
     floors = config["floors"]
     count = config.get("elevators", 1)
@@ -144,6 +146,7 @@ def simulate(config, algorithm):
             raise ValueError(f"Request {index} must travel to a different floor.")
         requests.append(Request(index, time, source, destination))
 
+    requests = tuple(requests)
     future = deque(sorted(requests, key=lambda p: p.time))
     waiting = {}
     elevators = [Elevator() for _ in range(count)]
@@ -199,8 +202,6 @@ def simulate(config, algorithm):
                                                   elevator=index + 1, floor=floor,
                                                   passenger=passenger.id))
             elevators[index] = Elevator(floor, command == "o", tuple(onboard))
-            result.events.append(dict(time=now, event="action_end",
-                                      elevator=index + 1, floor=floor, command=command))
 
         if dispatch:
             calls = {hall_call(p) for p in waiting.values()}
@@ -212,7 +213,8 @@ def simulate(config, algorithm):
                         range(count),
                         key=lambda index: algorithm.pickup_eta(
                             passenger, elevators[index], assigned_to(index), capacity,
-                            directions[index], door_time, travel_time, now, busy.get(index)
+                            directions[index], door_time, travel_time, now, busy.get(index),
+                            requests=requests,
                         ),
                     )
 
@@ -221,7 +223,7 @@ def simulate(config, algorithm):
             if index in busy:
                 continue
             action = (algorithm(elevator, assigned_to(index), capacity,
-                                directions[index]) if active else
+                                directions[index], now=now, requests=requests) if active else
                       Action("c") if elevator.door_open else None)
             if action is None:
                 if elevator.door_open:

@@ -4,5 +4,5 @@
   "capacity": 4,
   "door_time": 1,
   "travel_time_per_floor": 1,
-  "requests": [[0, 1, 4], [3, 4, 2], [8, 4, 2]]
+  "requests": [[0, 1, 4], [3, 4, 2], [9, 4, 2]]
 }
