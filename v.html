@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>엘리베이터 시뮬레이션</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #101722;
+      color: #edf4ff;
+      font: 15px system-ui, sans-serif;
+    }
+    main { width: min(960px, 94vw); margin: 32px auto; }
+    h1 { font-size: 25px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    button, input { font: inherit; }
+    button { padding: 6px 12px; }
+    #seek { width: 100%; margin: 16px 0; }
+    .viewport { overflow: auto; border: 1px solid #334155; border-radius: 10px; }
+    canvas { display: block; }
+    #error { color: #fda4af; }
+    #error:empty { display: none; }
+    #summary { white-space: pre-wrap; overflow-wrap: anywhere; color: #b6c9df; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>엘리베이터 시뮬레이션</h1>
+  <div class="controls">
+    <label>결과 파일 <input id="file" type="file" accept=".json,application/json"></label>
+    <button id="play" disabled>재생</button>
+    <button id="reset" disabled>처음으로</button>
+    <output id="clock">0.0초</output>
+  </div>
+  <input id="seek" type="range" min="0" max="0" step="any"
+         aria-label="재생 위치" disabled>
+  <p id="error" role="alert"></p>
+  <div class="viewport">
+    <canvas id="scene" width="680" height="100" aria-label="층별 엘리베이터 운행 화면"></canvas>
+  </div>
+  <p id="summary"></p>
+</main>
+
+<script type="module">
+  const get = id => document.getElementById(id);
+  const canvas = get("scene");
+  const ctx = canvas.getContext("2d");
+  const rowHeight = 62;
+  const shaftWidth = 110;
+  const sceneTop = 38;
+
+  let trace = null;
+  let time = 0;
+  let frame = null;
+  let previous = null;
+
+  function box(x, y, width, height, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, width, height);
+  }
+
+  function label(text, x, y, color = "#edf4ff") {
+    ctx.fillStyle = color;
+    ctx.font = "13px system-ui, sans-serif";
+    ctx.fillText(text, x, y);
+  }
+
+  function draw() {
+    if (!trace) return;
+    const { events, floors, count, destinations, duration } = trace;
+    const cars = Array.from({ length: count }, () => ({
+      floor: 1, open: 0, action: null, passengers: new Set()
+    }));
+    const waiting = new Map();
+    const arrived = new Map();
+
+    for (const event of events) {
+      if (event.time > time) break;
+      const car = cars[event.elevator - 1];
+
+      switch (event.event) {
+        case "request":
+          waiting.set(event.passenger, event.floor);
+          break;
+        case "pickup":
+          waiting.delete(event.passenger);
+          car.passengers.add(event.passenger);
+          break;
+        case "dropoff":
+          car.passengers.delete(event.passenger);
+          arrived.set(event.passenger, event.floor);
+          break;
+        case "action_start":
+          car.action = event;
+          break;
+        case "action_end":
+          car.floor = event.floor;
+          car.open = event.command === "o" ? 1 : 0;
+          car.action = null;
+          break;
+      }
+    }
+
+    const floorY = floor => sceneTop + (floors - floor) * rowHeight;
+    const hall = 62 + count * shaftWidth;
+    box(0, 0, canvas.width, canvas.height, "#172232");
+    label("대기 승객 → 목적층", hall + 8, 24, "#fcd34d");
+    label("하차", hall + 245, 24, "#86efac");
+
+    for (let floor = 1; floor <= floors; floor++) {
+      const y = floorY(floor);
+      box(0, y + rowHeight - 1, canvas.width, 1, "#334155");
+      label(`${floor}층`, 14, y + 35);
+
+      const queued = [...waiting].filter(([, at]) => at === floor);
+      const visible = queued.slice(0, 3).map(([id]) =>
+        `#${id}→${destinations.get(id) ?? "?"}층`
+      );
+      if (queued.length > 3) visible.push(`외 ${queued.length - 3}명`);
+      label(visible.join("  "), hall + 8, y + 35, "#fcd34d");
+
+      const done = [...arrived].filter(([, at]) => at === floor).length;
+      if (done) label(`${done}명 도착`, hall + 245, y + 35, "#86efac");
+    }
+
+    for (const [index, car] of cars.entries()) {
+      const x = 58 + index * shaftWidth;
+      label(`엘리베이터 ${index + 1}`, x, 24);
+      box(x, sceneTop, 90, floors * rowHeight, "#0c141f");
+
+      let { floor, open } = car;
+      if (car.action) {
+        const { command, time: start, ends_at: end } = car.action;
+        const progress = Math.min(1, (time - start) / (end - start));
+        if (command === "u") floor += progress;
+        if (command === "d") floor -= progress;
+        if (command === "o") open = progress;
+        if (command === "c") open = 1 - progress;
+      }
+
+      const y = floorY(floor) + 6;
+      const doorWidth = 35 * (1 - open);
+      box(x + 7, y, 76, 48, "#3b82f6");
+      box(x + 10, y + 3, 70, 42, "#12294a");
+      box(x + 10, y + 3, doorWidth, 42, "#729bc5");
+      box(x + 80 - doorWidth, y + 3, doorWidth, 42, "#729bc5");
+      box(x + 26, y + 14, 38, 20, "#12294a");
+      ctx.textAlign = "center";
+      label(`${car.passengers.size}명`, x + 45, y + 29);
+      ctx.textAlign = "start";
+    }
+
+    get("clock").value = `${time.toFixed(1)} / ${duration.toFixed(1)}초`;
+    get("seek").value = time;
+  }
+
+  function pause() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    previous = null;
+    get("play").textContent = "재생";
+  }
+
+  function tick(timestamp) {
+    if (previous !== null) {
+      time = Math.min(trace.duration, time + (timestamp - previous) / 1000);
+    }
+    previous = timestamp;
+    draw();
+    if (time < trace.duration) frame = requestAnimationFrame(tick);
+    else pause();
+  }
+
+  get("play").addEventListener("click", () => {
+    if (frame !== null) {
+      pause();
+      return;
+    }
+    if (time >= trace.duration) time = 0;
+    get("play").textContent = "일시정지";
+    frame = requestAnimationFrame(tick);
+  });
+
+  get("reset").addEventListener("click", () => {
+    pause();
+    time = 0;
+    draw();
+  });
+
+  get("seek").addEventListener("input", event => {
+    pause();
+    time = Number(event.target.value);
+    draw();
+  });
+
+  get("file").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    pause();
+
+    try {
+      const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      if (!Array.isArray(data.events) || !Array.isArray(data.commands)) {
+        throw new Error("--trace로 저장한 result.json을 선택해 줘.");
+      }
+
+      const events = [...data.events].sort((a, b) => a.time - b.time);
+      const destinations = new Map();
+      let floors = 1;
+      let duration = 0;
+
+      for (const entry of events) {
+        floors = Math.max(floors, entry.floor ?? 1);
+        duration = Math.max(duration, entry.ends_at ?? entry.time);
+        if (entry.event === "dropoff") {
+          destinations.set(entry.passenger, entry.floor);
+        }
+      }
+
+      const count = Math.max(1, data.commands.length);
+      trace = { events, floors, count, destinations, duration };
+      time = 0;
+      canvas.width = 62 + count * shaftWidth + 360;
+      canvas.height = sceneTop + floors * rowHeight;
+
+      get("seek").max = duration;
+      get("seek").disabled = duration === 0;
+      get("play").disabled = duration === 0;
+      get("reset").disabled = false;
+      get("error").textContent = "";
+
+      const elapsed = data.request_to_dropoff ?? [];
+      const total = elapsed.reduce((sum, value) => sum + value, 0);
+      const longest = elapsed.reduce((max, value) => Math.max(max, value), 0);
+
+      get("summary").textContent = [
+        `요청부터 하차까지 · 총합 ${total}초 · 민맥스 ${longest}초`,
+        ...data.commands.map((commands, i) => `엘리베이터 ${i + 1}  ${commands}`)
+      ].join("\n");
+
+      draw();
+    } catch (error) {
+      get("error").textContent = `파일을 읽을 수 없어. ${error.message}`;
+    } finally {
+      event.target.value = "";
+    }
+  });
+</script>
+</body>
+</html>
