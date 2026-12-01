@@ -22,6 +22,8 @@
     canvas { display: block; }
     #error { color: #fda4af; }
     #error:empty { display: none; }
+    #loaded-file { overflow-wrap: anywhere; }
+    #loaded-file:empty { display: none; }
     #summary { white-space: pre-wrap; overflow-wrap: anywhere; color: #b6c9df; }
   </style>
 </head>
@@ -42,6 +44,7 @@
     </label>
     <output id="clock">0.0 s</output>
   </div>
+  <p id="loaded-file" role="status"></p>
   <input id="seek" type="range" min="0" max="0" step="any"
          aria-label="Playback position" disabled>
   <p id="error" role="alert"></p>
@@ -260,6 +263,7 @@
       ].join("\n");
 
       draw();
+      get("loaded-file").textContent = `Loaded file: ${file.name}`;
     } catch (error) {
       get("error").textContent = `Could not read the file. ${error.message}`;
     } finally {

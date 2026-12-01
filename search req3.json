@@ -1,0 +1,305 @@
+{
+  "algorithm": "search",
+  "evaluation": "total_wait",
+  "value": 31,
+  "commands": [
+    "o c u u u o c u o c d d d o c",
+    "o c u u u o c d d o c"
+  ],
+  "request_to_dropoff": [
+    6,
+    11,
+    5,
+    9
+  ],
+  "events": [
+    {
+      "time": 0,
+      "event": "request",
+      "passenger": 1,
+      "floor": 1
+    },
+    {
+      "time": 0,
+      "event": "request",
+      "passenger": 4,
+      "floor": 1
+    },
+    {
+      "time": 0,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "o",
+      "ends_at": 1
+    },
+    {
+      "time": 0,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 1,
+      "command": "o",
+      "ends_at": 1
+    },
+    {
+      "time": 1,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 1
+    },
+    {
+      "time": 1,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 4
+    },
+    {
+      "time": 1,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "c",
+      "ends_at": 2
+    },
+    {
+      "time": 1,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 1,
+      "command": "c",
+      "ends_at": 2
+    },
+    {
+      "time": 2,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "u",
+      "ends_at": 3
+    },
+    {
+      "time": 3,
+      "event": "request",
+      "passenger": 2,
+      "floor": 4
+    },
+    {
+      "time": 3,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 2,
+      "command": "u",
+      "ends_at": 4
+    },
+    {
+      "time": 3,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 1,
+      "command": "u",
+      "ends_at": 4
+    },
+    {
+      "time": 4,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 3,
+      "command": "u",
+      "ends_at": 5
+    },
+    {
+      "time": 4,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 2,
+      "command": "u",
+      "ends_at": 5
+    },
+    {
+      "time": 5,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "o",
+      "ends_at": 6
+    },
+    {
+      "time": 5,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 3,
+      "command": "u",
+      "ends_at": 6
+    },
+    {
+      "time": 6,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 1
+    },
+    {
+      "time": 6,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 2
+    },
+    {
+      "time": 6,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "c",
+      "ends_at": 7
+    },
+    {
+      "time": 7,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "u",
+      "ends_at": 8
+    },
+    {
+      "time": 8,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 5,
+      "command": "o",
+      "ends_at": 9
+    },
+    {
+      "time": 9,
+      "event": "request",
+      "passenger": 3,
+      "floor": 4
+    },
+    {
+      "time": 9,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 5,
+      "passenger": 4
+    },
+    {
+      "time": 9,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 5,
+      "command": "c",
+      "ends_at": 10
+    },
+    {
+      "time": 9,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 4,
+      "command": "o",
+      "ends_at": 10
+    },
+    {
+      "time": 10,
+      "event": "pickup",
+      "elevator": 2,
+      "floor": 4,
+      "passenger": 3
+    },
+    {
+      "time": 10,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 5,
+      "command": "d",
+      "ends_at": 11
+    },
+    {
+      "time": 10,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 4,
+      "command": "c",
+      "ends_at": 11
+    },
+    {
+      "time": 11,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "d",
+      "ends_at": 12
+    },
+    {
+      "time": 11,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 4,
+      "command": "d",
+      "ends_at": 12
+    },
+    {
+      "time": 12,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 3,
+      "command": "d",
+      "ends_at": 13
+    },
+    {
+      "time": 12,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 3,
+      "command": "d",
+      "ends_at": 13
+    },
+    {
+      "time": 13,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 2,
+      "command": "o",
+      "ends_at": 14
+    },
+    {
+      "time": 13,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 2,
+      "command": "o",
+      "ends_at": 14
+    },
+    {
+      "time": 14,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 2,
+      "passenger": 2
+    },
+    {
+      "time": 14,
+      "event": "dropoff",
+      "elevator": 2,
+      "floor": 2,
+      "passenger": 3
+    },
+    {
+      "time": 14,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 2,
+      "command": "c",
+      "ends_at": 15
+    },
+    {
+      "time": 14,
+      "event": "action_start",
+      "elevator": 2,
+      "floor": 2,
+      "command": "c",
+      "ends_at": 15
+    }
+  ]
+}
