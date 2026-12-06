@@ -28,3 +28,12 @@ git config --global user@email 메일
 git config --global user@name 이름
 
 뭐 이렇게 했던거같은데 gpt 참조바랍니다.
+
+
+# 
+
+python elevator.py requests6.json --algorithm brute_force --time-limit 60
+
+python elevator.py requests4.json --algorithm brute_force --evaluation minmax --trace > req4_brute_offline.json
+
+python elevator.py requests4.json --algorithm brute_force --trace > req4_brute_offline.json //기본은 total min

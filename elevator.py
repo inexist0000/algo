@@ -224,7 +224,8 @@ search_offline = Search(offline=True)
 
 
 def brute_force(config, requests, floors, capacity, door_time, travel_time, evaluation,
-                *, on_improvement=None, should_stop=None):
+                *, on_improvement=None, should_stop=None, _by_stop=False, _stop_depth=None,
+                _leaf_score=None, _lookahead_seconds=10):
     """Find an optimal single-car schedule under the simulator's boarding rules."""
     evaluate = EVALUATORS[evaluation]
     incumbent = min(
@@ -240,6 +241,124 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
     all_done = frozenset(requests)
     seen = {}
     stack = [(0, 1, False, (), frozenset(), 0, None)]
+
+    def bounds(ready, floor, onboard, waiting, cost):
+        # Bound each unfinished passenger assuming a direct trip and no other stops.
+        lower = [ready + abs(p.destination - floor) * travel_time + door_time - p.time
+                 for p in onboard]
+        lower.extend(
+            max(p.time, ready + abs(p.source - floor) * travel_time + door_time)
+            + 2 * door_time + abs(p.destination - p.source) * travel_time - p.time
+            for p in waiting
+        )
+        if evaluation == "minmax":
+            return max(cost, max(lower, default=0)), sum(lower)
+        return cost + sum(lower), len(waiting) + len(onboard)
+
+    def stop_children(now, floor, onboard, done, cost, plan, waiting):
+        horizon = now + _lookahead_seconds
+        eligible = tuple(p for p in waiting if p.time <= horizon)
+        stops = sorted({p.source for p in eligible} | {p.destination for p in onboard})
+        if not stops:
+            # Skip to when the next request enters the lookahead window.
+            wake = waiting[0].time - _lookahead_seconds
+            yield (wake, floor, False, onboard, done, cost, (plan, now, wake))
+            return
+        for target in stops:
+            dropped = tuple(p for p in onboard if p.destination == target)
+            remaining = tuple(p for p in onboard if p.destination != target)
+            queue = tuple(p for p in waiting if p.source == target)
+            earliest = now + abs(target - floor) * travel_time + door_time
+            # A later stop with identical boarding is dominated by the earlier stop.
+            openings = sorted({earliest} | {p.time for p in queue if earliest < p.time <= horizon})
+            boardings = set()
+            for end in openings:
+                released = tuple(p for p in queue if p.time <= end)
+                for direction in (0, 1, -1):
+                    boarded = boarding_passengers(
+                        released, target, direction, capacity - len(remaining)
+                    )
+                    if (not dropped and not boarded) or boarded in boardings:
+                        continue
+                    boardings.add(boarded)
+                    times = [end - p.time for p in dropped]
+                    next_cost = max([cost, *times]) if evaluation == "minmax" else cost + sum(times)
+                    stop = (target, end, direction)
+                    next_onboard = remaining + boarded
+                    yield (end, target, True, next_onboard, done.union(dropped),
+                           next_cost, (plan, now, stop))
+
+    def state_rank(state):
+        now, floor, opened, onboard, done, cost, _ = state
+        waiting = tuple(p for p in ordered if p not in done and p not in onboard)
+        ready = now + (door_time if opened else 0)
+        return bounds(ready, floor, onboard, waiting, cost)
+
+    def expand_stops(state):
+        now, floor, opened, onboard, done, cost, plan = state
+        if opened:
+            plan = (plan, now, Action("c"))
+            now += door_time
+        waiting = tuple(p for p in ordered if p not in done and p not in onboard)
+        yield from stop_children(now, floor, onboard, done, cost, plan, waiting)
+
+    def choose_stop(state, depth):
+        if should_stop is not None and should_stop():
+            return None
+        if state[4] == all_done or depth == 0:
+            return state_rank(state), state
+        best_choice = None
+        for child in expand_stops(state):
+            result = choose_stop(child, depth - int(child[2]))
+            if result is None:
+                return None
+            rank, _ = result
+            if best_choice is None or rank < best_choice[0]:
+                best_choice = rank, child
+        return best_choice
+
+    def choose_beam_stop(state, depth):
+        beam = [(state, None)]
+        for _ in range(depth):
+            ranked = []
+            for current, first in beam:
+                if should_stop is not None and should_stop():
+                    return None
+                if current[4] == all_done:
+                    children = (current,)
+                else:
+                    children = tuple(expand_stops(current))
+                    if not children[0][2]:
+                        wake = children[0]
+                        first = first or wake
+                        children = tuple(expand_stops(wake))
+                for child in children:
+                    now, floor, _, onboard, done, _, _ = child
+                    waiting = tuple(p for p in ordered
+                                    if p.time <= now and p not in done and p not in onboard)
+                    rank = (_leaf_score(now, floor, waiting), *state_rank(child))
+                    ranked.append((rank, child, first or child))
+            best = sorted(ranked, key=lambda entry: entry[0])[:20]
+            beam = [(child, first) for _, child, first in best]
+            if all(child[4] == all_done for child, _ in beam):
+                break
+        rank, _, first = best[0]
+        return rank, first
+
+    if _stop_depth is not None:
+        select_stop = choose_beam_stop if _leaf_score is not None else choose_stop
+        state = stack.pop()
+        while state[4] != all_done:
+            choice = select_stop(state, _stop_depth)
+            if choice is None:
+                break
+            _, state = choice
+        if state[4] == all_done:
+            candidate_cost, candidate_plan = state[5:]
+            if _leaf_score is not None or candidate_cost < best:
+                best_plan = candidate_plan
+            if candidate_cost < best and on_improvement is not None:
+                on_improvement(candidate_cost)
 
     while stack:
         if should_stop is not None and should_stop():
@@ -258,20 +377,22 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
 
         waiting = tuple(p for p in ordered if p not in done and p not in onboard)
         ready = now + (door_time if opened else 0)
-        # Bound each unfinished passenger assuming a direct trip and no other stops.
-        lower = [ready + abs(p.destination - floor) * travel_time + door_time - p.time
-                 for p in onboard]
-        lower.extend(
-            max(p.time, ready + abs(p.source - floor) * travel_time + door_time)
-            + 2 * door_time + abs(p.destination - p.source) * travel_time - p.time
-            for p in waiting
-        )
-        bound = max(cost, max(lower, default=0)) if evaluation == "minmax" else cost + sum(lower)
+        bound, _ = bounds(ready, floor, onboard, waiting, cost)
         if bound >= best:
             continue
 
         if opened:
             stack.append((ready, floor, False, onboard, done, cost, (plan, now, Action("c"))))
+            continue
+
+        if _by_stop:
+            children = []
+            for child in stop_children(now, floor, onboard, done, cost, plan, waiting):
+                rank = state_rank(child)
+                if rank[0] < best:
+                    children.append((rank, child))
+            # The stack is LIFO, so push the most promising stop last.
+            stack.extend(child for _, child in sorted(children, key=lambda item: item[0], reverse=True))
             continue
 
         # Wait for one integer time unit, or move one floor in either direction.
@@ -296,15 +417,36 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
             stack.append((end, floor, True, remaining + boarded, done.union(dropped),
                           next_cost, (plan, now, Action("o", direction))))
 
-    optimal = not stack
+    optimal = not stack and not _by_stop
     if best_plan is None:
         incumbent.optimal = optimal
         return incumbent
 
-    actions = {}
+    steps = []
     while best_plan is not None:
-        best_plan, time, action = best_plan
-        actions[time] = action
+        best_plan, start, action = best_plan
+        steps.append((start, action))
+
+    actions = {}
+    floor = 1
+    for start, action in reversed(steps):
+        if isinstance(action, Action):
+            actions[start] = action
+            continue
+        if isinstance(action, int):
+            for second in range(start, action):
+                actions[second] = Action("w")
+            continue
+        target, opened_at, direction = action
+        move = Action("u" if target > floor else "d")
+        for _ in range(abs(target - floor)):
+            actions[start] = move
+            start += travel_time
+        while start < opened_at - door_time:
+            actions[start] = Action("w")
+            start += 1
+        actions[start] = Action("o", direction)
+        floor = target
 
     def replay(elevator, waiting, capacity, previous, *, now, requests):
         return actions[now]
@@ -312,6 +454,43 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
     result = simulate(config, replay, evaluation=evaluation)
     result.optimal = optimal
     return result
+
+
+def brute_force2(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                 *, on_improvement=None, should_stop=None):
+    """Search service stops with a ten-second window for future pickups."""
+    return brute_force(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                       on_improvement=on_improvement, should_stop=should_stop, _by_stop=True)
+
+
+def brute_force3(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                 *, on_improvement=None, should_stop=None):
+    """Commit one stop at a time after looking ahead up to three service stops."""
+    return brute_force(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                       on_improvement=on_improvement, should_stop=should_stop,
+                       _by_stop=True, _stop_depth=3)
+
+
+def waiting_score(now, floor, waiting):
+    """Score passengers who have requested service and are still outside the car."""
+    distance = sum(abs(p.destination - floor) for p in waiting)
+    longest_wait = max((now - p.time for p in waiting), default=0)
+    return len(waiting) + distance + 10 * longest_wait
+
+
+def brute_force4(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                 *, on_improvement=None, should_stop=None):
+    """Choose stops with configurable lookahead and a waiting-passenger score."""
+    depth = config.get("search_depth", 3)
+    lookahead = config.get("lookahead_seconds", 10)
+    if type(depth) is not int or depth < 1:
+        raise ValueError("search_depth must be a positive integer.")
+    if type(lookahead) is not int or lookahead < 0:
+        raise ValueError("lookahead_seconds must be a nonnegative integer.")
+    return brute_force(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                       on_improvement=on_improvement, should_stop=should_stop,
+                       _by_stop=True, _stop_depth=depth, _leaf_score=waiting_score,
+                       _lookahead_seconds=lookahead)
 
 
 def simulate(config, algorithm, *, evaluation="total_wait",
@@ -344,10 +523,10 @@ def simulate(config, algorithm, *, evaluation="total_wait",
         requests.append(Request(index, time, source, destination))
 
     requests = tuple(requests)
-    if algorithm is brute_force:
+    if algorithm in (brute_force, brute_force2, brute_force3, brute_force4):
         if count != 1:
-            raise ValueError("brute_force requires exactly one elevator.")
-        return brute_force(config, requests, floors, capacity, door_time, travel_time, evaluation,
+            raise ValueError(f"{algorithm.__name__} requires exactly one elevator.")
+        return algorithm(config, requests, floors, capacity, door_time, travel_time, evaluation,
                            on_improvement=on_improvement, should_stop=should_stop)
     future = deque(sorted(requests, key=lambda p: p.time))
     waiting = {}
@@ -476,6 +655,9 @@ ALGORITHMS = {
     "search": search,
     "search_offline": search_offline,
     "brute_force": brute_force,
+    "brute_force2": brute_force2,
+    "brute_force3": brute_force3,
+    "brute_force4": brute_force4,
 }
 EVALUATORS = {"total_wait": total_wait, "minmax": minmax}
 
@@ -496,15 +678,28 @@ def main():
     parser.add_argument("--trace", action="store_true", help="Include the timed event log.")
     parser.add_argument("--time-limit", type=float, metavar="SECONDS",
                         help="Stop brute-force search after this many seconds.")
+    parser.add_argument("--search-depth", type=int, help="Stops to explore for brute_force4.")
+    parser.add_argument("--lookahead-seconds", type=int,
+                        help="Future request window for brute_force4.")
     args = parser.parse_args()
+    if args.algorithm != "brute_force4" and (
+        args.search_depth is not None or args.lookahead_seconds is not None
+    ):
+        parser.error("--search-depth and --lookahead-seconds require brute_force4.")
+    algorithm = ALGORITHMS[args.algorithm]
+    bounded_search = algorithm in (brute_force, brute_force2, brute_force3, brute_force4)
     limit = args.time_limit
     if limit is not None and (
-        args.algorithm != "brute_force" or not math.isfinite(limit) or limit <= 0
+        not bounded_search or not math.isfinite(limit) or limit <= 0
     ):
-        parser.error("--time-limit must be positive and finite, and requires brute_force.")
+        parser.error("--time-limit must be positive and finite, and requires a brute-force algorithm.")
     try:
         config = json.loads(args.input.read_text(encoding="utf-8"))
-        if args.algorithm == "brute_force":
+        if args.search_depth is not None:
+            config["search_depth"] = args.search_depth
+        if args.lookahead_seconds is not None:
+            config["lookahead_seconds"] = args.lookahead_seconds
+        if bounded_search:
             interrupted = False
             deadline = time.monotonic() + limit if limit is not None else math.inf
 
@@ -520,12 +715,12 @@ def main():
 
             previous_handler = signal.signal(signal.SIGINT, request_stop)
             try:
-                result = simulate(config, brute_force, evaluation=args.evaluation,
+                result = simulate(config, algorithm, evaluation=args.evaluation,
                                   on_improvement=report, should_stop=should_stop)
             finally:
                 signal.signal(signal.SIGINT, previous_handler)
         else:
-            result = simulate(config, ALGORITHMS[args.algorithm], evaluation=args.evaluation)
+            result = simulate(config, algorithm, evaluation=args.evaluation)
         output = {
             "algorithm": args.algorithm,
             "evaluation": args.evaluation,
@@ -538,7 +733,7 @@ def main():
         if result.optimal is not None:
             output["optimal"] = result.optimal
             destination = args.input.with_name(
-                f"{args.input.stem}_brute_force_{args.evaluation}.json"
+                f"{args.input.stem}_{args.algorithm}_{args.evaluation}.json"
             )
             saved_output = dict(output, events=result.events)
             destination.write_text(json.dumps(saved_output, indent=2) + "\n", encoding="utf-8")
