@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elevator Simulation</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #101722;
+      color: #edf4ff;
+      font: 15px system-ui, sans-serif;
+    }
+    main { width: min(960px, 94vw); margin: 32px auto; }
+    h1 { font-size: 25px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    button, input, select { font: inherit; }
+    button { padding: 6px 12px; }
+    #seek { width: 100%; margin: 16px 0; }
+    .viewport { overflow: auto; border: 1px solid #334155; border-radius: 10px; }
+    canvas { display: block; }
+    #error { color: #fda4af; }
+    #error:empty { display: none; }
+    #loaded-file { overflow-wrap: anywhere; }
+    #loaded-file:empty { display: none; }
+    #summary { white-space: pre-wrap; overflow-wrap: anywhere; color: #b6c9df; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Elevator Simulation</h1>
+  <div class="controls">
+    <label>JSON file <input id="file" type="file" accept=".json,application/json"></label>
+    <button id="play" disabled>Play</button>
+    <button id="reset" disabled>Reset</button>
+    <label>Speed
+      <select id="speed" disabled>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+        <option value="8">8×</option>
+      </select>
+    </label>
+    <output id="clock">0.0 s</output>
+  </div>
+  <p id="loaded-file" role="status"></p>
+  <input id="seek" type="range" min="0" max="0" step="any"
+         aria-label="Playback position" disabled>
+  <p id="error" role="alert"></p>
+  <div class="viewport">
+    <canvas id="scene" width="680" height="100" aria-label="Elevator playback by floor"></canvas>
+  </div>
+  <p id="summary"></p>
+</main>
+
+<script type="module">
+function schedule(config, budget=60000) {
+  const {floors, elevators=2, capacity=4, door_time:D=1, travel_time_per_floor:T=1, requests}=config;
+  if(elevators!==2) throw Error("Kompauer requires exactly two elevators.");
+  if(![floors,capacity,D,T].every(x=>Number.isSafeInteger(x)&&x>0)||!Array.isArray(requests))
+    throw Error("Check floors, capacity, door_time, travel_time_per_floor and requests.");
+  const people=requests.map((row,i)=>{
+    if(!Array.isArray(row)||row.length!==3||!row.every(Number.isSafeInteger)) throw Error("Invalid request #"+(i+1));
+    const [t,s,d]=row;
+    if(t<0||s<1||d<1||s>floors||d>floors||s===d) throw Error("Invalid time or floor in request #"+(i+1));
+    return {id:i+1,t,s,d,dir:Math.sign(d-s)};
+  }).sort((a,b)=>a.t-b.t);
+  const end=performance.now()+budget, dist=(a,b)=>Math.abs(a-b)*T;
+  // Recompute exits at the first visit to each occupied destination.
+  function evaluate(stops){
+    let floor=1,ready=0,dir=0,total=0,max=0,load=0;
+    const aboard=new Map(), route=[];
+    for(const {f,pick} of stops){
+      const drop=aboard.get(f)||[];
+      if(!drop.length&&!pick.length) continue;
+      if(load&&(f-floor)*dir<0) return null;
+      aboard.delete(f);
+      load-=drop.length;
+      if(!load) dir=0;
+      load+=pick.length;
+      if(load>capacity) return null;
+      let open=ready+dist(floor,f)+D;
+      for(const p of pick){
+        if(dir&&dir!==p.dir) return null;
+        dir=p.dir;
+        open=Math.max(open,p.t);
+        if(!aboard.has(p.d)) aboard.set(p.d,[]);
+        aboard.get(p.d).push(p);
+      }
+      for(const target of aboard.keys()) if((target-f)*dir<0) return null;
+      for(const p of drop){ total+=open-p.t; max=Math.max(max,open-p.t); }
+      ready=open+D; floor=f;
+      route.push({f,pick,drop,open,ready});
+    }
+    return load?null:{route,total,max,ready,floor};
+  }
+  const empty=()=>[evaluate([]),evaluate([])];
+  function seed(){
+    const cars=empty(), pending=new Set(people);
+    while(pending.size){
+      const i=+(cars[1].ready<cars[0].ready), car=cars[i];
+      let {floor,ready}=car, anchor, earliest=Infinity;
+      for(const p of pending){
+        const eta=Math.max(p.t,ready+dist(p.s,floor)+D);
+        if(eta<earliest){ earliest=eta; anchor=p; }
+      }
+      const stops=car.route.slice(), onboard=[];
+      let f=anchor.s;
+      while(true){
+        const open=Math.max(ready+dist(floor,f)+D,f===anchor.s?anchor.t:0);
+        for(let j=onboard.length-1;j>=0;j--) if(onboard[j].d===f) onboard.splice(j,1);
+        const pick=[];
+        for(const p of pending){
+          if(onboard.length>=capacity) break;
+          if(p.s===f&&p.dir===anchor.dir&&p.t<=open){
+            pick.push(p); onboard.push(p); pending.delete(p);
+          }
+        }
+        stops.push({f,pick}); floor=f; ready=open+D;
+        if(!onboard.length) break;
+        f=onboard.reduce((a,p)=>dist(p.d,floor)<dist(a,floor)?p.d:a,onboard[0].d);
+        if(onboard.length<capacity) for(const p of pending){
+          const delta=(p.s-floor)*anchor.dir;
+          if(p.dir===anchor.dir&&delta>0&&delta<Math.abs(f-floor)&&p.t<=ready+delta*T+D) f=p.s;
+        }
+      }
+      cars[i]=evaluate(stops);
+    }
+    return cars;
+  }
+  const sum=r=>r[0].total+r[1].total, longest=r=>Math.max(r[0].max,r[1].max);
+  const better=(a,b)=>!b||longest(a)<longest(b)||(longest(a)===longest(b)&&sum(a)<sum(b));
+  function positions(stops,f,start,p){
+    const list=[];
+    for(let i=start;i<=stops.length;i++){
+      const prev=stops[i-1]?.f??1, next=stops[i]?.f;
+      const time=p?Math.abs((stops[i-1]?.ready??0)+dist(prev,f)+D-p.t):0;
+      if(next===f) list.push([time,i,true]);
+      list.push([time+dist(prev,f)+2*D+(next?dist(f,next)-dist(prev,next):0),i,false]);
+    }
+    const top=list.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]).slice(0,4);
+    if(!top.some(x=>x[1]===stops.length)) top.push([0,stops.length,false]);
+    return top;
+  }
+  function add(stops,[_,i,merge],f,p){
+    const copy=stops.slice();
+    if(!merge) copy.splice(i,0,{f,pick:p?[p]:[]});
+    else if(p) copy[i]={f,pick:[...copy[i].pick,p]};
+    return copy;
+  }
+  function insert(cars,p){
+    let best=null;
+    for(let i=0;i<2;i++){
+      const stops=cars[i].route;
+      for(const pos of positions(stops,p.s,0,p)){
+        const first=add(stops,pos,p.s,p);
+        for(const dest of positions(first,p.d,pos[1]+1)){
+          const route=evaluate(add(first,dest,p.d));
+          if(!route) continue;
+          const pair=cars.slice(); pair[i]=route;
+          if(better(pair,best)) best=pair;
+        }
+      }
+    }
+    return best;
+  }
+  let best=seed(), current=empty(), complete=true;
+  for(const p of people){
+    if(performance.now()>=end){complete=false;break;}
+    current=insert(current,p);
+  }
+  if(complete&&better(current,best)) best=current;
+  const bound=people.reduce((a,p)=>Math.max(a,Math.max(p.t,dist(1,p.s)+D)+dist(p.s,p.d)+2*D-p.t),0);
+  // MT19937 initialized like Python Random(0).
+  const mt=new Uint32Array(624); mt[0]=19650218;
+  for(let i=1;i<624;i++) mt[i]=Math.imul(1812433253,mt[i-1]^(mt[i-1]>>>30))+i;
+  let k=1;
+  for(const pass of [0,1]) for(let j=0;j<624-pass;j++){
+    mt[k]=(mt[k]^Math.imul(pass?1566083941:1664525,mt[k-1]^(mt[k-1]>>>30)))-(pass?k:0);
+    if(++k===624){mt[0]=mt[623];k=1;}
+  }
+  mt[0]=0x80000000; k=624;
+  function rand(n){
+    while(true){
+      if(k===624){
+        for(let i=0;i<624;i++){
+          const y=(mt[i]&0x80000000)|(mt[(i+1)%624]&0x7fffffff);
+          mt[i]=mt[(i+397)%624]^(y>>>1)^((y&1)?0x9908b0df:0);
+        }
+        k=0;
+      }
+      let y=mt[k++]; y^=y>>>11; y^=(y<<7)&0x9d2c5680; y^=(y<<15)&0xefc60000; y^=y>>>18;
+      const v=y>>>Math.clz32(n); if(v<n) return v;
+    }
+  }
+  let iteration=0;
+  search: while(people.length>1&&sum(best)>bound&&performance.now()<end){
+    const n=people.length,size=Math.min(n,2+rand(5));
+    let group=[];
+    if(iteration%2){
+      const a=people[rand(n)], cost=p=>Math.abs(p.t-a.t)+dist(p.s,a.s)+dist(p.d,a.d);
+      group=people.slice().sort((x,y)=>cost(x)-cost(y)).slice(0,size);
+    }else if(n<=(size>5?85:21)){
+      const pool=people.slice();
+      for(let j=0;j<size;j++){const i=rand(n-j);group.push(pool[i]);pool[i]=pool[n-j-1];}
+    }else{
+      while(group.length<size){const p=people[rand(n)];if(!group.includes(p)) group.push(p);}
+    }
+    const keep=p=>!group.includes(p);
+    let candidate=best.map(car=>evaluate(car.route.map(s=>({f:s.f,pick:s.pick.filter(keep),drop:s.drop.filter(keep)})).filter(s=>s.pick.length||s.drop.length)));
+    for(let i=size-1;i>0;i--){const j=rand(i+1);[group[i],group[j]]=[group[j],group[i]];}
+    for(const p of group){
+      if(performance.now()>=end) break search;
+      candidate=insert(candidate,p);
+    }
+    if(better(candidate,best)) best=candidate;
+    iteration++;
+  }
+  const events=people.map(p=>({time:p.t,event:"request",passenger:p.id,floor:p.s}));
+  const elapsed=Array(people.length).fill(null);
+  const commands=best.map((car,index)=>{
+    let floor=1,time=0;
+    const elevator=index+1,cmd=[],aboard=new Set();
+    function act(command,duration){
+      events.push({time,event:"action_start",elevator,floor,command,ends_at:time+duration});
+      cmd.push(command); time+=duration;
+    }
+    for(const stop of car.route){
+      while(floor!==stop.f){const step=Math.sign(stop.f-floor);act(step>0?"u":"d",T);floor+=step;}
+      time=Math.max(time,stop.open-D); act("o",D);
+      for(const p of aboard) if(p.d===floor){
+        aboard.delete(p); elapsed[p.id-1]=time-p.t;
+        events.push({time,event:"dropoff",elevator,floor,passenger:p.id});
+      }
+      for(const p of stop.pick.slice().sort((a,b)=>a.t-b.t||a.id-b.id)){
+        if(p.t>time||p.s!==floor||aboard.size>=capacity) throw Error("Invalid boarding.");
+        aboard.add(p);events.push({time,event:"pickup",elevator,floor,passenger:p.id});
+      }
+      act("c",D);
+    }
+    return cmd.join(" ");
+  });
+  if(elapsed.includes(null)||elapsed.reduce((a,b)=>a+b,0)!==sum(best)) throw Error("Incomplete replay.");
+  const phase=e=>e.event==="request"?0:e.event==="action_start"?2:1;
+  events.sort((a,b)=>a.time-b.time||phase(a)-phase(b)||(a.elevator||0)-(b.elevator||0));
+  return {events,commands,floors,request_to_dropoff:elapsed};
+}
+
+  function calculate(config){
+    const url=URL.createObjectURL(new Blob(["const schedule="+schedule.toString()+"; onmessage=e=>{try{postMessage(schedule(e.data))}catch(err){postMessage({error:err.message})}}"],{type:"text/javascript"}));
+    return new Promise((resolve,reject)=>{
+      const worker=new Worker(url);
+      worker.onmessage=({data})=>{worker.terminate();data.error?reject(Error(data.error)):resolve(data)};
+      worker.onerror=e=>{worker.terminate();reject(Error(e.message||"Calculation failed."))};
+      worker.postMessage(config);
+    }).finally(()=>URL.revokeObjectURL(url));
+  }
+  const get = id => document.getElementById(id);
+  const canvas = get("scene");
+  const ctx = canvas.getContext("2d");
+  const rowHeight = 62;
+  const shaftWidth = 110;
+  const sceneTop = 38;
+  const labelFont = "13px system-ui, sans-serif";
+  const arrivalsOffset = 245;
+
+  let trace = null;
+  let time = 0;
+  let frame = null;
+  let previous = null;
+
+  function box(x, y, width, height, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, width, height);
+  }
+
+  function label(text, x, y, color = "#edf4ff") {
+    ctx.fillStyle = color;
+    ctx.font = labelFont;
+    ctx.fillText(text, x, y);
+  }
+
+  function draw() {
+    if (!trace) return;
+    const { events, floors, count, destinations, duration } = trace;
+    const cars = Array.from({ length: count }, () => ({
+      action: null, passengers: new Set()
+    }));
+    const waiting = new Map();
+    const arrived = new Map();
+
+    for (const event of events) {
+      if (event.time > time) break;
+      const car = cars[event.elevator - 1];
+
+      switch (event.event) {
+        case "request":
+          waiting.set(event.passenger, event.floor);
+          break;
+        case "pickup":
+          waiting.delete(event.passenger);
+          car.passengers.add(event.passenger);
+          break;
+        case "dropoff":
+          car.passengers.delete(event.passenger);
+          arrived.set(event.passenger, event.floor);
+          break;
+        case "action_start":
+          car.action = event;
+          break;
+      }
+    }
+
+    const floorY = floor => sceneTop + (floors - floor) * rowHeight;
+    const hall = 62 + count * shaftWidth;
+    box(0, 0, canvas.width, canvas.height, "#172232");
+    label("Drop-offs", hall + arrivalsOffset, 24, "#86efac");
+
+    for (let floor = 1; floor <= floors; floor++) {
+      const y = floorY(floor);
+      box(0, y + rowHeight - 1, canvas.width, 1, "#334155");
+      label(`${floor}`, 14, y + 35);
+
+      const queued = [...waiting].filter(([, at]) => at === floor);
+      const visible = queued.slice(0, 3).map(([id]) =>
+        `#${id}→${destinations.get(id) ?? "?"}`
+      );
+      if (queued.length > 3) visible.push(`+${queued.length - 3}`);
+      label(visible.join("  "), hall + 8, y + 35, "#fcd34d");
+
+      const ids = [...arrived].filter(([, at]) => at === floor).map(([id]) => `#${id}`);
+      if (ids.length) label(ids.join("  "), hall + arrivalsOffset, y + 35, "#86efac");
+    }
+
+    for (const [index, car] of cars.entries()) {
+      const x = 58 + index * shaftWidth;
+      label(`Elevator ${index + 1}`, x, 24);
+      box(x, sceneTop, 90, floors * rowHeight, "#0c141f");
+
+      let floor = 1;
+      let open = 0;
+      if (car.action) {
+        const { command, floor: startFloor, time: start, ends_at: end } = car.action;
+        floor = startFloor;
+        const progress = Math.min(1, (time - start) / (end - start));
+        if (command === "u") floor += progress;
+        if (command === "d") floor -= progress;
+        if (command === "o") open = progress;
+        if (command === "c") open = 1 - progress;
+      }
+
+      const y = floorY(floor) + 6;
+      const doorWidth = 35 * (1 - open);
+      box(x + 7, y, 76, 48, "#3b82f6");
+      box(x + 10, y + 3, 70, 42, "#12294a");
+      box(x + 10, y + 3, doorWidth, 42, "#729bc5");
+      box(x + 80 - doorWidth, y + 3, doorWidth, 42, "#729bc5");
+      box(x + 26, y + 14, 38, 20, "#12294a");
+      ctx.textAlign = "center";
+      label(`${car.passengers.size}`, x + 45, y + 29);
+      ctx.textAlign = "start";
+    }
+
+    get("clock").value = `${time.toFixed(1)} / ${duration.toFixed(1)} s`;
+    get("seek").value = time;
+  }
+
+  function pause() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    previous = null;
+    get("play").textContent = "Play";
+  }
+
+  function tick(timestamp) {
+    if (previous !== null) {
+      const speed = Number(get("speed").value);
+      time = Math.min(trace.duration, time + (timestamp - previous) * speed / 1000);
+    }
+    previous = timestamp;
+    draw();
+    if (time < trace.duration) frame = requestAnimationFrame(tick);
+    else pause();
+  }
+
+  get("play").addEventListener("click", () => {
+    if (frame !== null) {
+      pause();
+      return;
+    }
+    if (time >= trace.duration) time = 0;
+    get("play").textContent = "Pause";
+    frame = requestAnimationFrame(tick);
+  });
+
+  get("reset").addEventListener("click", () => {
+    pause();
+    time = 0;
+    draw();
+  });
+
+  get("seek").addEventListener("input", event => {
+    pause();
+    time = Number(event.target.value);
+    draw();
+  });
+
+  get("file").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    pause();
+
+    try {
+      event.target.disabled=true;
+      let data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      const isRequest=Array.isArray(data?.requests);
+      if(isRequest){
+        trace=null;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        for(const id of ["play","reset","seek","speed"]) get(id).disabled=true;
+        get("summary").textContent="";
+        get("error").textContent="";
+        get("loaded-file").textContent="Calculating "+file.name+" ...";
+        data=await calculate(data);
+      }
+      if (!Array.isArray(data.events) || !Array.isArray(data.commands)) {
+        throw new Error("Choose a result JSON file generated with --trace.");
+      }
+
+      const events = [...data.events].sort((a, b) => a.time - b.time);
+      const destinations = new Map();
+      const dropoffIds = new Map();
+      let floors = isRequest ? data.floors : 1;
+      let duration = 0;
+
+      for (const entry of events) {
+        floors = Math.max(floors, entry.floor ?? 1);
+        if (entry.event === "action_start" && entry.command === "u") {
+          floors = Math.max(floors, entry.floor + 1);
+        }
+        duration = Math.max(duration, entry.ends_at ?? entry.time);
+        if (entry.event === "dropoff") {
+          destinations.set(entry.passenger, entry.floor);
+          if (!dropoffIds.has(entry.floor)) dropoffIds.set(entry.floor, []);
+          dropoffIds.get(entry.floor).push(`#${entry.passenger}`);
+        }
+      }
+
+      const count = Math.max(1, data.commands.length);
+      trace = { events, floors, count, destinations, duration };
+      time = 0;
+      ctx.font = labelFont;
+      const arrivalsWidth = Math.max(0, ...Array.from(dropoffIds.values(), ids =>
+        ctx.measureText(ids.join("  ")).width
+      ));
+      canvas.width = 62 + count * shaftWidth +
+        Math.max(360, arrivalsOffset + Math.ceil(arrivalsWidth) + 16);
+      canvas.height = sceneTop + floors * rowHeight;
+
+      get("seek").max = duration;
+      get("seek").disabled = duration === 0;
+      get("play").disabled = duration === 0;
+      get("speed").disabled = duration === 0;
+      get("reset").disabled = false;
+      get("error").textContent = "";
+
+      const elapsed = data.request_to_dropoff ?? [];
+      const total = elapsed.reduce((sum, value) => sum + value, 0);
+      const longest = elapsed.reduce((max, value) => Math.max(max, value), 0);
+
+      get("summary").textContent = [
+        `Total ${total} s · Average ${elapsed.length?(total/elapsed.length).toFixed(2):"0.00"} s · Max ${longest} s`,
+        ...data.commands.map((commands, i) => `Elevator ${i + 1}  ${commands}`)
+      ].join("\n");
+
+      draw();
+      get("loaded-file").textContent = `Loaded file: ${file.name}`;
+      if(isRequest && duration) get("play").click();
+    } catch (error) {
+      get("loaded-file").textContent="";
+      get("error").textContent = `Could not read the file. ${error.message}`;
+    } finally {
+      event.target.disabled=false;
+      event.target.value = "";
+    }
+  });
+</script>
+</body>
+</html>
