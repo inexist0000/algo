@@ -9,7 +9,12 @@ import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from functools import partial
+from inspect import Parameter, signature
 from pathlib import Path
+
+from collective import assign_calls, dispatch as dispatch_collective
+from fleet_assignment import assign_by_route_cost
 
 
 @dataclass(frozen=True)
@@ -35,14 +40,17 @@ class Elevator:
 class Action:
     command: str
     boarding_direction: int = 0  # 0 allows boarding in either direction.
+    pickup_ids: tuple[int, ...] | None = None  # None uses automatic boarding.
 
 
 @dataclass
 class Result:
-    elapsed: list[int]
+    elapsed: list[int | float]
     commands: list[list[str]]
     events: list[dict] = field(default_factory=list)
     optimal: bool | None = None
+    search_complete: bool | None = None
+    decision_time_s: float | None = None
 
 
 def total_wait(result):
@@ -51,6 +59,10 @@ def total_wait(result):
 
 def minmax(result):
     return max(result.elapsed, default=0)
+
+
+def rms(result):
+    return math.sqrt(sum(t * t for t in result.elapsed) / max(1, len(result.elapsed)))
 
 
 def collective(elevator, waiting, capacity, previous, *, now=0, requests=()):
@@ -82,42 +94,14 @@ def collective(elevator, waiting, capacity, previous, *, now=0, requests=()):
 
 
 class Collective2:
-    """Assign each hall call to the car with the earliest estimated pickup."""
+    """Assign released hall calls across cars by estimated pickup time."""
 
     def __call__(self, elevator, waiting, capacity, previous, *, now=0, requests=()):
         return collective(elevator, waiting, capacity, previous, now=now, requests=requests)
 
     @staticmethod
-    def pickup_eta(target, elevator, waiting, capacity, direction, door_time,
-                   travel_time, now, pending, *, requests=()):
-        elapsed = 0
-        queue = list(waiting) + [target]
-        action = None
-        if pending is not None:
-            end, action = pending
-            elapsed = end - now
-
-        while True:
-            if action is None:
-                action = collective(elevator, queue, capacity, direction)
-                elapsed += travel_time if action.command in ("u", "d") else door_time
-
-            floor = elevator.floor
-            passengers = elevator.passengers
-            if action.command in ("u", "d"):
-                direction = 1 if action.command == "u" else -1
-                floor += direction
-            if action.command == "o":
-                passengers = tuple(p for p in passengers if p.destination != floor)
-                # Predict hall stops without using destinations of waiting people.
-                eligible = [p for p in queue if p.source == floor
-                            and action.boarding_direction in (0, p.direction)]
-                boarding = eligible[:capacity - len(passengers)]
-                if target in boarding:
-                    return elapsed
-                queue = [p for p in queue if p not in boarding]
-            elevator = Elevator(floor, action.command == "o", passengers)
-            action = None
+    def decide(**state):
+        return dispatch_collective(collective, **state)
 
 
 collective2 = Collective2()
@@ -128,28 +112,30 @@ def boarding_passengers(waiting, floor, direction, seats):
                  and direction in (0, p.direction))[:seats]
 
 
+def nearest_stop_action(elevator, waiting):
+    if elevator.door_open:
+        return Action("c")
+    floor = elevator.floor
+    if elevator.passengers:
+        target = min(elevator.passengers, key=lambda p: abs(p.destination - floor)).destination
+        if target == floor:
+            return Action("o")
+    elif waiting:
+        target = min(waiting, key=lambda p: abs(p.source - floor)).source
+        if target == floor:
+            return Action("o")
+    else:
+        return None
+    return Action("u" if target > floor else "d")
+
+
 class Search:
     """Compare next actions by simulating one elevator."""
 
     def __init__(self, *, offline=False):
         self.offline = offline
 
-    @staticmethod
-    def rollout_action(elevator, waiting):
-        if elevator.door_open:
-            return Action("c")
-        floor = elevator.floor
-        if elevator.passengers:
-            target = min(elevator.passengers, key=lambda p: abs(p.destination - floor)).destination
-            if target == floor:
-                return Action("o")
-        elif waiting:
-            target = min(waiting, key=lambda p: abs(p.source - floor)).source
-            if target == floor:
-                return Action("o")
-        else:
-            return None
-        return Action("u" if target > floor else "d")
+    rollout_action = staticmethod(nearest_stop_action)
 
     def __call__(self, elevator, waiting, capacity, previous, *, now, requests,
                  floors, door_time, travel_time, evaluation="total_wait"):
@@ -214,7 +200,11 @@ class Search:
                     target = releases[0].source
                     if target != floor:
                         action = Action("u" if target > floor else "d")
-            return max(elapsed, default=0) if evaluation == "minmax" else sum(elapsed)
+            if evaluation == "minmax":
+                return max(elapsed, default=0)
+            if evaluation == "rms":
+                return sum(t * t for t in elapsed)
+            return sum(elapsed)
 
         return min(dict.fromkeys(candidates), key=score)
 
@@ -223,37 +213,60 @@ search = Search()
 search_offline = Search(offline=True)
 
 
+def direct_trip_times(ready, floor, onboard, waiting, door_time, travel_time):
+    """Bound unfinished passengers by direct trips with no intermediate stops."""
+    return [
+        ready + abs(p.destination - floor) * travel_time + door_time - p.time
+        for p in onboard
+    ] + [
+        max(p.time, ready + abs(p.source - floor) * travel_time + door_time)
+        + 2 * door_time + abs(p.destination - p.source) * travel_time - p.time
+        for p in waiting
+    ]
+
+
 def brute_force(config, requests, floors, capacity, door_time, travel_time, evaluation,
                 *, on_improvement=None, should_stop=None, _by_stop=False, _stop_depth=None,
-                _leaf_score=None, _lookahead_seconds=10):
+                _leaf_score=None, _lookahead_seconds=10, _start=None):
     """Find an optimal single-car schedule under the simulator's boarding rules."""
     evaluate = EVALUATORS[evaluation]
-    incumbent = min(
-        (simulate(config, search, evaluation=objective) for objective in EVALUATORS),
-        key=evaluate,
-    )
-    best = evaluate(incumbent)
+    if evaluation == "rms":
+        evaluate = lambda result: sum(t * t for t in result.elapsed)
+
+    def add_cost(cost, times):
+        if evaluation == "minmax":
+            return max([cost, *times])
+        if evaluation == "rms":
+            return cost + sum(t * t for t in times)
+        return cost + sum(times)
+
+    def report(cost):
+        if on_improvement is not None:
+            on_improvement(math.sqrt(cost / max(1, len(requests))) if evaluation == "rms" else cost)
     best_plan = None
-    if on_improvement is not None:
-        on_improvement(best)
+    if _start is None:
+        incumbent = min(
+            (simulate(config, search, evaluation=objective) for objective in EVALUATORS),
+            key=evaluate,
+        )
+        best = evaluate(incumbent)
+        report(best)
+        root = (0, 1, False, (), frozenset(), 0, None)
+    else:
+        now, car = _start
+        best = math.inf
+        root = (now, car.floor, car.door_open, car.passengers, frozenset(), 0, None)
     # Match the simulator's queue order, including ties in release times.
     ordered = tuple(sorted(requests, key=lambda passenger: passenger.time))
     all_done = frozenset(requests)
     seen = {}
-    stack = [(0, 1, False, (), frozenset(), 0, None)]
+    stack = [root]
 
     def bounds(ready, floor, onboard, waiting, cost):
-        # Bound each unfinished passenger assuming a direct trip and no other stops.
-        lower = [ready + abs(p.destination - floor) * travel_time + door_time - p.time
-                 for p in onboard]
-        lower.extend(
-            max(p.time, ready + abs(p.source - floor) * travel_time + door_time)
-            + 2 * door_time + abs(p.destination - p.source) * travel_time - p.time
-            for p in waiting
-        )
+        lower = direct_trip_times(ready, floor, onboard, waiting, door_time, travel_time)
         if evaluation == "minmax":
             return max(cost, max(lower, default=0)), sum(lower)
-        return cost + sum(lower), len(waiting) + len(onboard)
+        return add_cost(cost, lower), len(waiting) + len(onboard)
 
     def stop_children(now, floor, onboard, done, cost, plan, waiting):
         horizon = now + _lookahead_seconds
@@ -282,7 +295,7 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
                         continue
                     boardings.add(boarded)
                     times = [end - p.time for p in dropped]
-                    next_cost = max([cost, *times]) if evaluation == "minmax" else cost + sum(times)
+                    next_cost = add_cost(cost, times)
                     stop = (target, end, direction)
                     next_onboard = remaining + boarded
                     yield (end, target, True, next_onboard, done.union(dropped),
@@ -347,7 +360,7 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
 
     if _stop_depth is not None:
         select_stop = choose_beam_stop if _leaf_score is not None else choose_stop
-        state = stack.pop()
+        state = stack[0] if evaluation == "rms" or _start is not None else stack.pop()
         while state[4] != all_done:
             choice = select_stop(state, _stop_depth)
             if choice is None:
@@ -355,10 +368,11 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
             _, state = choice
         if state[4] == all_done:
             candidate_cost, candidate_plan = state[5:]
-            if _leaf_score is not None or candidate_cost < best:
+            if candidate_cost < best:
+                best, best_plan = candidate_cost, candidate_plan
+                report(best)
+            elif _leaf_score is not None and evaluation != "rms":
                 best_plan = candidate_plan
-            if candidate_cost < best and on_improvement is not None:
-                on_improvement(candidate_cost)
 
     while stack:
         if should_stop is not None and should_stop():
@@ -367,8 +381,7 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
         if done == all_done:
             if cost < best:
                 best, best_plan = cost, plan
-                if on_improvement is not None:
-                    on_improvement(best)
+                report(best)
             continue
         state = (now, floor, opened, onboard, done)
         if seen.get(state, best) <= cost:
@@ -407,7 +420,7 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
         remaining = tuple(p for p in onboard if p.destination != floor)
         released = tuple(p for p in waiting if p.time <= end)
         times = [end - p.time for p in dropped]
-        next_cost = max([cost, *times]) if evaluation == "minmax" else cost + sum(times)
+        next_cost = add_cost(cost, times)
         boardings = set()
         for direction in (0, 1, -1):
             boarded = boarding_passengers(released, floor, direction, capacity - len(remaining))
@@ -417,9 +430,26 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
             stack.append((end, floor, True, remaining + boarded, done.union(dropped),
                           next_cost, (plan, now, Action("o", direction))))
 
-    optimal = not stack and not _by_stop
+    search_complete = not stack and (_stop_depth is None or evaluation == "rms" or _start is not None)
+    if _start is not None:
+        first = None
+        while best_plan is not None:
+            best_plan, start, first = best_plan
+        if first is None or isinstance(first, Action):
+            return first, search_complete
+        if isinstance(first, int):
+            return Action("w"), search_complete
+        target, opens_at, direction = first
+        if car.floor != target:
+            return Action("u" if target > car.floor else "d"), search_complete
+        if opens_at > start + door_time:
+            return Action("w"), search_complete
+        return Action("o", direction), search_complete
+
+    optimal = search_complete and not _by_stop
     if best_plan is None:
         incumbent.optimal = optimal
+        incumbent.search_complete = search_complete
         return incumbent
 
     steps = []
@@ -453,6 +483,7 @@ def brute_force(config, requests, floors, capacity, door_time, travel_time, eval
 
     result = simulate(config, replay, evaluation=evaluation)
     result.optimal = optimal
+    result.search_complete = search_complete
     return result
 
 
@@ -478,30 +509,185 @@ def waiting_score(now, floor, waiting):
     return len(waiting) + distance + 10 * longest_wait
 
 
-def brute_force4(config, requests, floors, capacity, door_time, travel_time, evaluation,
-                 *, on_improvement=None, should_stop=None):
-    """Choose stops with configurable lookahead and a waiting-passenger score."""
+def brute_force4_settings(config):
     depth = config.get("search_depth", 3)
     lookahead = config.get("lookahead_seconds", 10)
     if type(depth) is not int or depth < 1:
         raise ValueError("search_depth must be a positive integer.")
     if type(lookahead) is not int or lookahead < 0:
         raise ValueError("lookahead_seconds must be a nonnegative integer.")
+    return depth, lookahead
+
+
+def brute_force4(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                 *, on_improvement=None, should_stop=None):
+    """Search stops offline with a configurable future-request window."""
+    depth, lookahead = brute_force4_settings(config)
     return brute_force(config, requests, floors, capacity, door_time, travel_time, evaluation,
                        on_improvement=on_improvement, should_stop=should_stop,
-                       _by_stop=True, _stop_depth=depth, _leaf_score=waiting_score,
+                       _by_stop=True, _stop_depth=depth,
+                       _leaf_score=None if evaluation == "rms" else waiting_score,
                        _lookahead_seconds=lookahead)
 
 
-def simulate(config, algorithm, *, evaluation="total_wait",
-             on_improvement=None, should_stop=None):
+def brute_force4_1(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                   *, on_improvement=None, should_stop=None):
+    """Use the original stop search for a single-car 4-1 run."""
+    return brute_force4(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                        on_improvement=on_improvement, should_stop=should_stop)
+
+
+
+def brute_force4_2(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                   *, on_improvement=None, should_stop=None):
+    """Use the original stop search for a single-car 4-2 run."""
+    return brute_force4(config, requests, floors, capacity, door_time, travel_time, evaluation,
+                        on_improvement=on_improvement, should_stop=should_stop)
+
+
+class FleetStopSearch:
+    """Reassign waiting calls from the actual fleet state before offline stop searches."""
+
+    def __init__(self, config, requests, evaluation, should_stop, assign):
+        self.depth, self.lookahead = brute_force4_settings(config)
+        self.requests = tuple(sorted(requests, key=lambda request: request.time))
+        self.evaluation = evaluation
+        self.should_stop = should_stop
+        self.search_complete = True
+        self.assign = assign
+
+    @staticmethod
+    def continue_collective(car, queue, capacity, direction):
+        if car.passengers:
+            first = car.passengers[0]
+            if (first.destination - car.floor) * first.direction < 0:
+                # Resume the sweep after reaching the destination passed by the search.
+                return nearest_stop_action(car, queue)
+        return collective(car, queue, capacity, direction) or nearest_stop_action(car, queue)
+
+    def decide(self, *, now, elevators, ready, directions, waiting, capacity,
+               floors, door_time, travel_time, **state):
+        allocation = dict(now=now, elevators=elevators, directions=directions,
+                          capacity=capacity, door_time=door_time, travel_time=travel_time, **state)
+        assigned = self.assign(waiting=waiting, **allocation)
+        expired = self.should_stop is not None and self.should_stop()
+        upcoming = (() if expired else
+                    tuple(p for p in self.requests if now < p.time <= now + self.lookahead))
+        planning = (self.assign(waiting=upcoming, initial=assigned, **allocation)
+                    if upcoming else assigned)
+        actions = {}
+        for car_id in ready:
+            index = car_id - 1
+            car = elevators[index]
+            queue = assigned[index]
+            known = car.passengers + tuple(planning[index])
+            if car.door_open:
+                actions[car_id] = Action("c")
+                continue
+            if not known:
+                actions[car_id] = None
+                continue
+            if expired or (self.should_stop is not None and self.should_stop()):
+                self.search_complete = False
+                action = None
+            else:
+                action, complete = brute_force(
+                    None, known, floors, capacity, door_time, travel_time, self.evaluation,
+                    should_stop=self.should_stop, _by_stop=True, _stop_depth=self.depth,
+                    _lookahead_seconds=self.lookahead, _start=(now, car),
+                )
+                self.search_complete &= complete
+            if action is None:
+                action = self.continue_collective(car, queue, capacity, directions[index])
+            if action is not None and action.command == "o":
+                seats = capacity - sum(p.destination != car.floor for p in car.passengers)
+                boarded = boarding_passengers(queue, car.floor, action.boarding_direction, seats)
+                if boarded or any(p.destination == car.floor for p in car.passengers):
+                    action = Action("o", action.boarding_direction, tuple(p.id for p in boarded))
+                else:
+                    action = Action("w")
+            actions[car_id] = action
+        return actions
+
+
+class BruteForce5:
+    """Enumerate stop sequences for released requests and execute the first action."""
+
+    def __init__(self, depth=3):
+        if type(depth) is not int or depth < 0:
+            raise ValueError("search_depth must be a nonnegative integer.")
+        self.depth = depth
+
+    def decide(self, *, now, capacity, door_time, travel_time, **state):
+        def select(elevator, waiting, capacity, previous):
+            if elevator.door_open:
+                return Action("c")
+            if not elevator.passengers and not waiting:
+                return None
+
+            best_score = math.inf
+            best_action = None
+
+            def visit(floor, ready, onboard, queue, cost, depth, first_action):
+                nonlocal best_score, best_action
+                lower = direct_trip_times(ready, floor, onboard, queue, door_time, travel_time)
+                bound = cost + sum(t * t for t in lower)
+                if bound >= best_score:
+                    return
+                if depth == 0 or not lower:
+                    best_score, best_action = bound, first_action
+                    return
+
+                stops = {p.destination for p in onboard}
+                if len(onboard) < capacity:
+                    stops.update(p.source for p in queue)
+                for target in sorted(stops, key=lambda f: (abs(f - floor), f)):
+                    opened = ready + abs(target - floor) * travel_time + door_time
+                    remaining = tuple(p for p in onboard if p.destination != target)
+                    drop_cost = sum((opened - p.time) ** 2 for p in onboard if p.destination == target)
+                    tried = set()
+                    for direction in (0, 1, -1):
+                        boarded = boarding_passengers(queue, target, direction, capacity - len(remaining))
+                        if (not drop_cost and not boarded) or boarded in tried:
+                            continue
+                        tried.add(boarded)
+                        boarded_set = set(boarded)
+                        next_queue = tuple(p for p in queue if p not in boarded_set)
+                        action = first_action
+                        if action is None:
+                            action = (Action("o", direction) if target == floor
+                                      else Action("u" if target > floor else "d"))
+                        visit(target, opened + door_time, remaining + boarded, next_queue,
+                              cost + drop_cost, depth - 1, action)
+
+            # Depth zero scores the next stop without expanding any later stops.
+            visit(elevator.floor, now, elevator.passengers, tuple(waiting), 0,
+                  max(1, self.depth), None)
+            return best_action
+
+        return dispatch_collective(collective, now=now, capacity=capacity, door_time=door_time,
+                                   travel_time=travel_time, ready_action=select, **state)
+
+
+brute_force5 = BruteForce5()
+
+
+def simulate(config, algorithm, *, evaluation=None,
+             on_improvement=None, should_stop=None, decide=None, max_simulation_time=None,
+             _decision_clock=None):
     """Run a policy with keyword arguments now and requests.
 
     requests is the full immutable schedule in input order, including future calls.
     waiting contains released, unboarded requests available to this elevator.
     None parks a closed elevator until the next event. Actions already in
     progress run to completion. Search ranks candidates using evaluation.
+    An optional group decision callback receives only current state and released
+    requests, and returns actions keyed by one-based elevator ID. Its next_elevators
+    field projects the completion of each car's action already in progress.
+    Policy computation is instantaneous on the simulation clock by default.
     """
+    if evaluation is None:
+        evaluation = "rms" if algorithm in (brute_force4, brute_force4_1, brute_force4_2) or isinstance(algorithm, BruteForce5) else "total_wait"
     floors = config["floors"]
     count = config.get("elevators", 1)
     capacity = config.get("capacity", 4)
@@ -515,15 +701,25 @@ def simulate(config, algorithm, *, evaluation="total_wait",
     for index, row in enumerate(config["requests"], 1):
         if len(row) != 3 or any(type(v) is not int for v in row):
             raise ValueError(f"Request {index} must have three integers.")
-        time, source, destination = row
-        if time < 0 or not (1 <= source <= floors and 1 <= destination <= floors):
+        requested_at, source, destination = row
+        if requested_at < 0 or not (1 <= source <= floors and 1 <= destination <= floors):
             raise ValueError(f"Request {index} has an invalid time or floor.")
         if source == destination:
             raise ValueError(f"Request {index} must travel to a different floor.")
-        requests.append(Request(index, time, source, destination))
+        requests.append(Request(index, requested_at, source, destination))
 
     requests = tuple(requests)
-    if algorithm in (brute_force, brute_force2, brute_force3, brute_force4):
+    fleet_search = None
+    if algorithm in (brute_force4_1, brute_force4_2) and count > 1:
+        if decide is not None or _decision_clock is not None:
+            raise ValueError("Fleet stop search uses its own offline dispatcher.")
+        assign = (assign_by_route_cost if algorithm is brute_force4_2
+                  else partial(assign_calls, FleetStopSearch.continue_collective))
+        fleet_search = FleetStopSearch(config, requests, evaluation, should_stop, assign)
+        decide = fleet_search.decide
+    elif algorithm in (brute_force, brute_force2, brute_force3, brute_force4, brute_force4_1, brute_force4_2):
+        if _decision_clock is not None:
+            raise ValueError("Decision timing requires an online group policy.")
         if count != 1:
             raise ValueError(f"{algorithm.__name__} requires exactly one elevator.")
         return algorithm(config, requests, floors, capacity, door_time, travel_time, evaluation,
@@ -533,8 +729,23 @@ def simulate(config, algorithm, *, evaluation="total_wait",
     elevators = [Elevator() for _ in range(count)]
     directions = [0] * count
     busy = {}
-    owners = {}
-    dispatch = isinstance(algorithm, Collective2)
+    group_decide = decide
+    if group_decide is None and isinstance(algorithm, Collective2):
+        group_decide = algorithm.decide
+    if group_decide is None and isinstance(algorithm, BruteForce5):
+        depth = config.get("search_depth", algorithm.depth)
+        group_decide = BruteForce5(depth).decide
+    if _decision_clock is not None and group_decide is None:
+        raise ValueError("Decision timing requires an online group policy.")
+    project_busy = False
+    if group_decide is not None:
+        try:
+            parameters = signature(group_decide).parameters
+        except (TypeError, ValueError):
+            parameters = {}
+        project_busy = "next_elevators" in parameters or any(
+            parameter.kind == Parameter.VAR_KEYWORD for parameter in parameters.values()
+        )
     policy_options = {}
     if isinstance(algorithm, Search):
         if evaluation not in EVALUATORS:
@@ -546,14 +757,51 @@ def simulate(config, algorithm, *, evaluation="total_wait",
     result = Result([], [[] for _ in range(count)])
     now = 0
 
-    def hall_call(passenger):
-        return passenger.source, passenger.direction
+    def projected_elevator(index):
+        elevator = elevators[index]
+        if index not in busy:
+            return elevator
+        _, action = busy[index]
+        if action.command in ("u", "d"):
+            floor = elevator.floor + (1 if action.command == "u" else -1)
+            return Elevator(floor, False, elevator.passengers)
+        if action.command == "o":
+            passengers = tuple(p for p in elevator.passengers if p.destination != elevator.floor)
+            passengers += tuple(waiting[pid] for pid in (action.pickup_ids or ()))
+            return Elevator(elevator.floor, True, passengers)
+        return Elevator(elevator.floor, False, elevator.passengers)
 
-    def assigned_to(index):
-        return tuple(p for p in waiting.values()
-                     if not dispatch or owners.get(hall_call(p)) == index)
+    def decision_state(project):
+        state = dict(
+            now=now, elevators=tuple(elevators),
+            ready=tuple(i + 1 for i in range(count) if i not in busy),
+            busy_until=tuple(busy[i][0] if i in busy else None for i in range(count)),
+            directions=tuple(directions),
+            waiting=tuple(p for p in waiting.values() if p.id not in reserved),
+            capacity=capacity, floors=floors, door_time=door_time, travel_time=travel_time,
+        )
+        if project:
+            state["next_elevators"] = tuple(projected_elevator(i) for i in range(count))
+        return state
 
-    while len(elapsed) < len(requests) or busy or any(e.door_open for e in elevators):
+    def choose_group(state):
+        actions = group_decide(**state)
+        if not isinstance(actions, dict) or not actions.keys() <= set(state["ready"]):
+            raise ValueError("Policy must return a dict keyed by ready elevator IDs.")
+        return actions
+
+    def decision_pending():
+        return _decision_clock is not None and _decision_clock.next_event is not None
+
+    reserved = set()
+    while (len(elapsed) < len(requests) or busy or any(e.door_open for e in elevators)
+           or decision_pending()):
+        if max_simulation_time is not None and now > max_simulation_time:
+            raise ValueError("Simulation exceeded its time limit with unfinished actions.")
+        if _decision_clock is not None and (
+            (future and future[0].time == now) or (completions and completions[0][0] == now)
+        ):
+            _decision_clock.invalidate()
         while future and future[0].time == now:
             request = future.popleft()
             waiting[request.id] = request
@@ -578,43 +826,64 @@ def simulate(config, algorithm, *, evaluation="total_wait",
                         result.events.append(dict(time=now, event="dropoff",
                                                   elevator=index + 1, floor=floor,
                                                   passenger=passenger.id))
-                for passenger in boarding_passengers(
-                    assigned_to(index), floor, action.boarding_direction, capacity - len(onboard)
-                ):
+                if action.pickup_ids is None:
+                    boarded = boarding_passengers(
+                        (p for p in waiting.values() if p.id not in reserved),
+                        floor, action.boarding_direction, capacity - len(onboard)
+                    )
+                else:
+                    boarded = tuple(waiting[pid] for pid in action.pickup_ids)
+                    reserved.difference_update(action.pickup_ids)
+                for passenger in boarded:
                     onboard.append(waiting.pop(passenger.id))
                     result.events.append(dict(time=now, event="pickup",
                                               elevator=index + 1, floor=floor,
                                               passenger=passenger.id))
             elevators[index] = Elevator(floor, command == "o", tuple(onboard))
 
-        if dispatch:
-            calls = {hall_call(p) for p in waiting.values()}
-            owners = {call: owner for call, owner in owners.items() if call in calls}
-            for passenger in waiting.values():
-                call = hall_call(passenger)
-                if call not in owners:
-                    owners[call] = min(
-                        range(count),
-                        key=lambda index: algorithm.pickup_eta(
-                            passenger, elevators[index], assigned_to(index), capacity,
-                            directions[index], door_time, travel_time, now, busy.get(index),
-                            requests=requests,
-                        ),
-                    )
-
         active = len(elapsed) < len(requests)
+        group_actions = None
+        if decision_pending() and _decision_clock.next_event == now:
+            group_actions = _decision_clock.finish(now, active, decision_state, result.events)
+
+        if (group_decide is not None and active and len(busy) < count
+                and not decision_pending() and group_actions is None):
+            if _decision_clock is None:
+                group_actions = choose_group(decision_state(project_busy))
+            elif waiting or any(e.passengers or e.door_open for e in elevators):
+                _decision_clock.start(choose_group, decision_state(project_busy), result.events)
+            else:
+                group_actions = {}
+
         for index, elevator in enumerate(elevators):
-            if index in busy:
+            if index in busy or decision_pending():
                 continue
-            action = (algorithm(elevator, assigned_to(index), capacity,
-                                directions[index], now=now, requests=requests,
-                                **policy_options) if active else
-                      Action("c") if elevator.door_open else None)
+            if group_actions is not None:
+                action = group_actions.get(index + 1)
+            elif active:
+                action = algorithm(elevator, tuple(waiting.values()), capacity, directions[index],
+                                   now=now, requests=requests, **policy_options)
+            else:
+                action = Action("c") if elevator.door_open else None
             if action is None:
                 if elevator.door_open:
                     raise ValueError("Close the doors before parking.")
                 continue
+            if not isinstance(action, Action):
+                raise ValueError("Policy actions must be elevator.Action objects or None.")
             command = action.command
+            if action.pickup_ids is not None:
+                ids = action.pickup_ids
+                seats = capacity - sum(p.destination != elevator.floor for p in elevator.passengers)
+                if (command != "o" or not isinstance(ids, tuple)
+                        or any(type(pid) is not int for pid in ids)
+                        or len(set(ids)) != len(ids) or len(ids) > seats
+                        or any(pid not in waiting or pid in reserved
+                               or waiting[pid].source != elevator.floor
+                               or action.boarding_direction not in (0, waiting[pid].direction)
+                               for pid in ids)):
+                    raise ValueError(f"Elevator {index + 1}: invalid pickup IDs at {now}.")
+                reserved.update(ids)
             if command in ("u", "d"):
                 target = elevator.floor + (1 if command == "u" else -1)
                 if elevator.door_open or not 1 <= target <= floors:
@@ -639,6 +908,8 @@ def simulate(config, algorithm, *, evaluation="total_wait",
         next_times = ([future[0].time] if future else []) + (
             [completions[0][0]] if completions else []
         )
+        if decision_pending():
+            next_times.append(_decision_clock.next_event)
         if not next_times:
             if active:
                 raise ValueError("The algorithm parked with unfinished requests.")
@@ -646,6 +917,9 @@ def simulate(config, algorithm, *, evaluation="total_wait",
         now = min(next_times)
 
     result.elapsed = [elapsed[p.id] for p in requests]
+    if fleet_search is not None:
+        result.optimal = False
+        result.search_complete = fleet_search.search_complete
     return result
 
 
@@ -658,36 +932,63 @@ ALGORITHMS = {
     "brute_force2": brute_force2,
     "brute_force3": brute_force3,
     "brute_force4": brute_force4,
+    "brute_force4_1": brute_force4_1,
+    "brute_force4_2": brute_force4_2,
+    "brute_force5": brute_force5,
 }
-EVALUATORS = {"total_wait": total_wait, "minmax": minmax}
+EVALUATORS = {"total_wait": total_wait, "minmax": minmax, "rms": rms}
 
 
 def solve(config, evaluation, algorithm):
     """Return the chosen objective value. Both arguments can be names or callables."""
     evaluate = EVALUATORS[evaluation] if isinstance(evaluation, str) else evaluation
     schedule = ALGORITHMS[algorithm] if isinstance(algorithm, str) else algorithm
-    objective = "minmax" if evaluate is minmax else "total_wait"
+    objective = next((name for name, fn in EVALUATORS.items() if fn is evaluate), "total_wait")
     return evaluate(simulate(config, schedule, evaluation=objective))
+
+
+def result_payload(result, algorithm, evaluation, *, trace=False):
+    """Return the JSON fields shared by the CLI and simulator replays."""
+    output = {
+        "algorithm": algorithm,
+        "evaluation": evaluation,
+        "value": EVALUATORS[evaluation](result),
+        "commands": [" ".join(commands) for commands in result.commands],
+        "request_to_dropoff": result.elapsed,
+    }
+    if result.decision_time_s is not None:
+        output["decision_time_s"] = round(result.decision_time_s, 6)
+    if trace:
+        output["events"] = result.events
+    if result.optimal is not None:
+        output["optimal"] = result.optimal
+    if result.search_complete is not None:
+        output["search_complete"] = result.search_complete
+    return output
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("--algorithm", choices=ALGORITHMS, default="collective")
-    parser.add_argument("--evaluation", choices=EVALUATORS, default="total_wait")
+    parser.add_argument("--evaluation", choices=EVALUATORS, help="Defaults to RMS for brute_force4, brute_force4_1, brute_force4_2, and brute_force5.")
     parser.add_argument("--trace", action="store_true", help="Include the timed event log.")
     parser.add_argument("--time-limit", type=float, metavar="SECONDS",
                         help="Stop brute-force search after this many seconds.")
-    parser.add_argument("--search-depth", type=int, help="Stops to explore for brute_force4.")
+    parser.add_argument("--search-depth", type=int, help="Stops to explore. For brute_force5, 0 scores only the next stop.")
     parser.add_argument("--lookahead-seconds", type=int,
-                        help="Future request window for brute_force4.")
+                        help="Future request window for brute_force4, brute_force4_1, and brute_force4_2.")
     args = parser.parse_args()
-    if args.algorithm != "brute_force4" and (
-        args.search_depth is not None or args.lookahead_seconds is not None
-    ):
-        parser.error("--search-depth and --lookahead-seconds require brute_force4.")
+    if args.search_depth is not None and args.algorithm not in ("brute_force4", "brute_force4_1", "brute_force4_2", "brute_force5"):
+        parser.error("--search-depth requires brute_force4, brute_force4_1, brute_force4_2, or brute_force5.")
+    if args.lookahead_seconds is not None and args.algorithm not in ("brute_force4", "brute_force4_1", "brute_force4_2"):
+        parser.error("--lookahead-seconds requires brute_force4, brute_force4_1, or brute_force4_2.")
+    if args.evaluation is None:
+        args.evaluation = "rms" if args.algorithm in ("brute_force4", "brute_force4_1", "brute_force4_2", "brute_force5") else "total_wait"
+    if args.algorithm == "brute_force5" and args.evaluation != "rms":
+        parser.error("brute_force5 uses RMS evaluation.")
     algorithm = ALGORITHMS[args.algorithm]
-    bounded_search = algorithm in (brute_force, brute_force2, brute_force3, brute_force4)
+    bounded_search = algorithm in (brute_force, brute_force2, brute_force3, brute_force4, brute_force4_1, brute_force4_2)
     limit = args.time_limit
     if limit is not None and (
         not bounded_search or not math.isfinite(limit) or limit <= 0
@@ -721,17 +1022,8 @@ def main():
                 signal.signal(signal.SIGINT, previous_handler)
         else:
             result = simulate(config, algorithm, evaluation=args.evaluation)
-        output = {
-            "algorithm": args.algorithm,
-            "evaluation": args.evaluation,
-            "value": EVALUATORS[args.evaluation](result),
-            "commands": [" ".join(commands) for commands in result.commands],
-            "request_to_dropoff": result.elapsed,
-        }
-        if args.trace:
-            output["events"] = result.events
+        output = result_payload(result, args.algorithm, args.evaluation, trace=args.trace)
         if result.optimal is not None:
-            output["optimal"] = result.optimal
             destination = args.input.with_name(
                 f"{args.input.stem}_{args.algorithm}_{args.evaluation}.json"
             )

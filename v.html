@@ -17,6 +17,10 @@
     .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
     button, input, select { font: inherit; }
     button { padding: 6px 12px; }
+    .result-selectors { margin: 12px 0; }
+    .result-selectors label { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
+    .result-selectors select { padding: 5px; max-width: 100%; min-width: 110px; }
+    #case-select { width: min(430px, 88vw); }
     #seek { width: 100%; margin: 16px 0; }
     .viewport { overflow: auto; border: 1px solid #334155; border-radius: 10px; }
     canvas { display: block; }
@@ -24,6 +28,8 @@
     #error:empty { display: none; }
     #loaded-file { overflow-wrap: anywhere; }
     #loaded-file:empty { display: none; }
+    #metrics { color: #b6c9df; }
+    #metrics:empty { display: none; }
     #summary { white-space: pre-wrap; overflow-wrap: anywhere; color: #b6c9df; }
   </style>
 </head>
@@ -31,7 +37,15 @@
 <main>
   <h1>Elevator Simulation</h1>
   <div class="controls">
+    <label>Results folder <input id="results-folder" type="file" webkitdirectory multiple></label>
     <label>Result file <input id="file" type="file" accept=".json,application/json"></label>
+  </div>
+  <div class="controls result-selectors">
+    <label>Case <select id="case-select" disabled></select></label>
+    <label>Algorithm <select id="algorithm-select" disabled></select></label>
+    <label>Run <select id="run-select" disabled></select></label>
+  </div>
+  <div class="controls">
     <button id="play" disabled>Play</button>
     <button id="reset" disabled>Reset</button>
     <label>Speed
@@ -45,6 +59,7 @@
     <output id="clock">0.0 s</output>
   </div>
   <p id="loaded-file" role="status"></p>
+  <p id="metrics"></p>
   <input id="seek" type="range" min="0" max="0" step="any"
          aria-label="Playback position" disabled>
   <p id="error" role="alert"></p>
@@ -68,6 +83,8 @@
   let time = 0;
   let frame = null;
   let previous = null;
+  let loadVersion = 0;
+  let catalog = new Map();
 
   function box(x, y, width, height, color) {
     ctx.fillStyle = color;
@@ -205,13 +222,113 @@
     draw();
   });
 
+  const caseSelect = get("case-select");
+  const algorithmSelect = get("algorithm-select");
+  const runSelect = get("run-select");
+  const algorithmNames = new Map([
+    ["collective2", "Collective2"],
+    ["collective_classic", "Collective Classic"],
+    ["brute_force4", "Brute Force 4"],
+    ["brute_force4_1", "Brute Force 4-1"],
+    ["brute_force4_2", "Brute Force 4-2"]
+  ]);
+  const sortNames = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+
+  function buildCatalog(files) {
+    const cases = new Map();
+    for (const file of files) {
+      if (!/\.json$/i.test(file.name)) continue;
+      const [caseName, algorithm, ...tags] = file.name.slice(0, -5).split("__");
+      if (!caseName || !algorithm) continue;
+
+      const algorithms = cases.get(caseName) ?? new Map();
+      const runs = algorithms.get(algorithm) ?? new Map();
+      if (runs.has(file.name)) continue;
+
+      const limit = tags.find(tag => /^\d+(?:\.\d+)?(?:e[+-]?\d+)?s$/i.test(tag));
+      const history = tags.find(tag => /^run_\d+$/.test(tag));
+      const label = tags.map(tag => {
+        if (tag === limit) return `${tag.slice(0, -1)} s`;
+        if (tag === history) return `Run ${Number(tag.slice(4))}`;
+        if (tag === "total_wait") return "Total wait";
+        return tag.replaceAll("_", " ");
+      }).join(" · ");
+      runs.set(file.name, {
+        file, label: label || "Default",
+        seconds: limit ? Number(limit.slice(0, -1)) : 0,
+        number: history ? Number(history.slice(4)) : 1,
+        defaultMetric: !tags.includes("total_wait")
+      });
+      algorithms.set(algorithm, runs);
+      cases.set(caseName, algorithms);
+    }
+    return cases;
+  }
+
+  function setOptions(select, items, preferred) {
+    select.replaceChildren(...items.map(([value, label]) => new Option(label, value)));
+    select.disabled = items.length === 0;
+    if (items.some(([value]) => value === preferred)) select.value = preferred;
+  }
+
+  function loadSelectedRun() {
+    const selected = catalog.get(caseSelect.value)?.get(algorithmSelect.value)?.get(runSelect.value);
+    if (selected) return loadResult(selected.file);
+  }
+
+  function updateRuns() {
+    const runs = catalog.get(caseSelect.value)?.get(algorithmSelect.value);
+    const ordered = [...(runs?.values() ?? [])].sort((a, b) =>
+      Number(b.defaultMetric) - Number(a.defaultMetric) ||
+      b.seconds - a.seconds || a.number - b.number || sortNames(a.file.name, b.file.name)
+    );
+    setOptions(runSelect, ordered.map(run => [run.file.name, run.label]));
+    return loadSelectedRun();
+  }
+
+  function updateAlgorithms() {
+    const algorithms = catalog.get(caseSelect.value);
+    const names = [...(algorithms?.keys() ?? [])].sort(sortNames);
+    const preferred = algorithmSelect.value || "collective2";
+    setOptions(algorithmSelect, names.map(name => [name, algorithmNames.get(name) ?? name]), preferred);
+    return updateRuns();
+  }
+
+  get("results-folder").addEventListener("change", async event => {
+    if (!event.target.files.length) return;
+    ++loadVersion;
+    pause();
+    catalog = buildCatalog(event.target.files);
+    const names = [...catalog.keys()].sort(sortNames);
+    setOptions(caseSelect, names.map(name => [name, name]), caseSelect.value);
+    if (!names.length) {
+      setOptions(algorithmSelect, []);
+      setOptions(runSelect, []);
+      get("error").textContent = "No named benchmark results were found. Select the benchmark_results folder or open a result JSON file.";
+    } else {
+      await updateAlgorithms();
+    }
+    event.target.value = "";
+  });
+
+  caseSelect.addEventListener("change", updateAlgorithms);
+  algorithmSelect.addEventListener("change", updateRuns);
+  runSelect.addEventListener("change", loadSelectedRun);
+
   get("file").addEventListener("change", async event => {
     const file = event.target.files[0];
-    if (!file) return;
+    if (file) await loadResult(file);
+    event.target.value = "";
+  });
+
+  async function loadResult(file) {
+    const version = ++loadVersion;
     pause();
+    get("error").textContent = "";
 
     try {
       const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      if (version !== loadVersion) return;
       if (!Array.isArray(data.events) || !Array.isArray(data.commands)) {
         throw new Error("Choose a result JSON file generated with --trace.");
       }
@@ -257,19 +374,22 @@
       const total = elapsed.reduce((sum, value) => sum + value, 0);
       const longest = elapsed.reduce((max, value) => Math.max(max, value), 0);
 
-      get("summary").textContent = [
-        `Total ${total} s · Minmax ${longest} s`,
-        ...data.commands.map((commands, i) => `Elevator ${i + 1}  ${commands}`)
-      ].join("\n");
+      const squaredTotal = elapsed.reduce((sum, value) => sum + value * value, 0);
+      const rms = elapsed.length ? Math.sqrt(squaredTotal / elapsed.length) : 0;
+
+      get("metrics").textContent = `Total ${total} s · Minmax ${longest} s · RMS ${rms.toFixed(2)} s`;
+      get("summary").textContent = data.commands.map((commands, i) =>
+        `Elevator ${i + 1}  ${commands}`
+      ).join("\n");
 
       draw();
       get("loaded-file").textContent = `Loaded file: ${file.name}`;
     } catch (error) {
-      get("error").textContent = `Could not read the file. ${error.message}`;
-    } finally {
-      event.target.value = "";
+      if (version === loadVersion) {
+        get("error").textContent = `Could not read the file. ${error.message}`;
+      }
     }
-  });
+  }
 </script>
 </body>
 </html>
