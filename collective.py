@@ -80,7 +80,8 @@ def assign_calls(select_action, *, now, elevators, busy_until, directions, waiti
     return assigned
 
 
-def dispatch(select_action, *, elevators, ready, directions, capacity, ready_action=None, **state):
+def dispatch(select_action, *, elevators, ready, directions, capacity, ready_action=None,
+             defer_boarding=False, **state):
     """Allocate released hall calls by pickup ETA and send one action per ready car."""
     assigned = assign_calls(select_action, elevators=elevators, directions=directions,
                             capacity=capacity, **state)
@@ -91,7 +92,7 @@ def dispatch(select_action, *, elevators, ready, directions, capacity, ready_act
         elevator = elevators[index]
         queue = assigned[index]
         action = ready_action(elevator, queue, capacity, directions[index])
-        if action is not None and action.command == "o":
+        if not defer_boarding and action is not None and action.command == "o":
             remaining = sum(p.destination != elevator.floor for p in elevator.passengers)
             boarding = tuple(p.id for p in queue if p.source == elevator.floor
                              and action.boarding_direction in (0, p.direction))
@@ -104,4 +105,4 @@ def decide(**state):
     """Policy entry point for benchmark.py."""
     from elevator import collective
 
-    return dispatch(collective, **state)
+    return dispatch(collective, defer_boarding=True, **state)

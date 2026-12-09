@@ -1,13 +1,19 @@
 """Compare online elevator policies on the same request streams.
 
 Run: python benchmark.py [policy.py ...] --csv results.csv --trace-dir replays
-With one policy, compare it with Collective2. With two, compare the second
+With one policy, compare it with Classic. With two, compare the second
 policy with the first. Defaults are 108 matrix cases and three survey-based
 cases. Four-car matrix cases reuse the three-car requests verbatim.
 Append actual request JSONs with --actual-requests-dir or --actual-input.
 Use --suite random for only the matrix's random cases. Each completed run is
 saved as a replay-compatible JSON under benchmark_results/ and reused.
 Use --export-requests to generate input JSON files without benchmarking.
+
+Run a single policy on every file in --requests-dir:
+    python benchmark.py policy.py --step-seconds 30
+    python benchmark.py policy.py --case-seconds 300
+Batch policies can expose benchmark_decide(config, step_seconds) returning
+(decide, evaluation) to implement their own per-step search limit.
 
 A policy module exposes decide(**state) -> dict[int, Action | None].
 state has now, elevators, ready, busy_until, directions, waiting, capacity,
@@ -26,7 +32,6 @@ import argparse
 import ast
 import csv
 import hashlib
-import importlib.util
 import inspect
 import itertools
 import json
@@ -43,12 +48,12 @@ from tempfile import NamedTemporaryFile
 from time import perf_counter
 
 from benchmark_profiles import PROFILE_BUILDINGS, TRAFFIC_SHARES, directional_trip, sampled_profile
-from elevator import Action, collective2, nearest_stop_action, result_payload, simulate
+from elevator import Action, classic, load_policy_file, nearest_stop_action, result_payload, simulate
 
 
 ELEVATOR_COUNTS = (1, 3, 4)
 CAPACITY = 12
-BASELINE = "collective2"
+BASELINE = "classic"
 PROJECT_DIR = Path(__file__).resolve().parent
 DEFAULT_REQUEST_DIR = PROJECT_DIR / "benchmark_density_requests"
 DEFAULT_RESULTS_DIR = PROJECT_DIR / "benchmark_results"
@@ -62,25 +67,28 @@ def fallback_decision(*, elevators, waiting, ready, **state):
     return {car: nearest_stop_action(elevators[car - 1], waiting) for car in ready}
 
 
-def policy_worker(connection, path):
+def policy_worker(connection, path, batch_config, step_seconds):
     with connection:
         try:
+            evaluation = "total_wait"
+            internal_step_limit = False
             if path == BASELINE:
-                decide = collective2.decide
+                decide = classic.decide
             else:
-                sys.path.insert(0, str(path.parent))
-                spec = importlib.util.spec_from_file_location("_benchmark_candidate", path)
-                module = importlib.util.module_from_spec(spec)
-                sys.modules[spec.name] = module
-                spec.loader.exec_module(module)
-                decide = module.decide
+                module = load_policy_file(path)
+                factory = getattr(module, "benchmark_decide", None)
+                if batch_config is not None and callable(factory):
+                    decide, evaluation = factory(batch_config, step_seconds)
+                    internal_step_limit = True
+                else:
+                    decide = module.decide
                 if not callable(decide):
                     raise TypeError("decide must be callable")
             parameters = inspect.signature(decide).parameters
             accepts_projection = "next_elevators" in parameters or any(
                 parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()
             )
-            connection.send(("ok", None))
+            connection.send(("ok", (internal_step_limit, evaluation)))
             while True:
                 state = connection.recv()
                 if not accepts_projection:
@@ -99,24 +107,30 @@ def policy_worker(connection, path):
 
 
 class PolicyRunner:
-    def __init__(self, path, seconds):
+    def __init__(self, path, seconds, *, case_seconds=None):
         self.path = path
         self.seconds = seconds
+        self.deadline = None if case_seconds is None else perf_counter() + case_seconds
         self.connection = self.process = None
         self.calls = self.fallback_calls = 0
         self.max_ms = 0.0
         self.timed_out = False
+        self.batch_config = None
+        self.retry_steps = False
+        self.step_timeouts = 0
 
     def start(self):
         context = mp.get_context("spawn")
         self.connection, child = context.Pipe()
-        process = context.Process(target=policy_worker, args=(child, self.path), daemon=True)
+        process = context.Process(target=policy_worker, args=(child, self.path, self.batch_config, self.seconds), daemon=True)
         try:
             process.start()
             self.process = process
         finally:
             child.close()
-        self.receive(10)
+        internal_step_limit, self.evaluation = self.receive(self.remaining(10))
+        if internal_step_limit:
+            self.seconds = math.inf
 
     def close(self):
         if self.connection is not None:
@@ -130,7 +144,7 @@ class PolicyRunner:
             self.process = None
 
     def receive(self, seconds):
-        if not self.connection.poll(max(0, seconds)):
+        if not self.connection.poll(None if seconds == math.inf else max(0, seconds)):
             raise TimeoutError("Policy response deadline exceeded.")
         try:
             status, value = self.connection.recv()
@@ -140,18 +154,32 @@ class PolicyRunner:
             raise RuntimeError(value)
         return value
 
+    def remaining(self, maximum):
+        if self.deadline is None:
+            return maximum
+        remaining = self.deadline - perf_counter()
+        if remaining <= 0:
+            raise TimeoutError("Case time limit exceeded.")
+        return min(maximum, remaining)
+
     def __call__(self, **state):
-        if not self.timed_out:
+        if not self.timed_out or self.retry_steps:
+            if self.process is None:
+                self.start()
             self.calls += 1
             start = perf_counter()
             try:
                 self.connection.send(state)
-                result = self.receive(self.seconds - (perf_counter() - start))
+                result = self.receive(self.remaining(self.seconds - (perf_counter() - start)))
+                self.remaining(math.inf)
                 if perf_counter() - start > self.seconds:
                     raise TimeoutError("Policy response deadline exceeded.")
                 return result
             except TimeoutError:
+                if self.deadline is not None:
+                    raise TimeoutError("Case time limit exceeded.") from None
                 self.timed_out = True
+                self.step_timeouts += 1
             finally:
                 self.max_ms = max(self.max_ms, (perf_counter() - start) * 1000)
             self.close()
@@ -339,9 +367,12 @@ class Score:
     trace_file: str = ""
 
 
-def evaluate(case, policy, seconds):
+def evaluate(case, policy, seconds, *, case_seconds=None, retry_steps=False, batch=False):
     config = case.config
-    runner = PolicyRunner(policy, seconds)
+    runner = PolicyRunner(policy, seconds, case_seconds=case_seconds)
+    runner.retry_steps = retry_steps
+    if batch:
+        runner.batch_config = config
     score = Score()
     replay = None
     try:
@@ -350,7 +381,9 @@ def evaluate(case, policy, seconds):
         per_trip = (2 * config["floors"] * config.get("travel_time_per_floor", 1)
                     + 4 * config.get("door_time", 1))
         limit = last_release + 2 * max(1, len(config["requests"])) * per_trip
-        result = simulate(config, None, decide=runner, max_simulation_time=limit)
+        result = simulate(config, None, decide=runner, evaluation=runner.evaluation,
+                          max_simulation_time=limit)
+        runner.remaining(math.inf)
         score.total_s = sum(result.elapsed)
         if result.elapsed:
             score.mean_s = mean(result.elapsed)
@@ -366,10 +399,13 @@ def evaluate(case, policy, seconds):
                 loads[car] += 1
                 score.full_stops += loads[car] == config["capacity"]
         algorithm = policy.stem if isinstance(policy, Path) else policy
-        replay = result_payload(result, algorithm, "total_wait", trace=True)
+        replay = result_payload(result, algorithm, runner.evaluation, trace=True)
         if runner.timed_out:
             replay["fallback"] = True
-    except (TimeoutError, ValueError, RuntimeError, OSError) as error:
+    except TimeoutError as error:
+        score.status = "timeout"
+        score.detail = str(error)
+    except (ValueError, RuntimeError, OSError) as error:
         score.status = "error"
         score.detail = str(error)
     finally:
@@ -379,7 +415,7 @@ def evaluate(case, policy, seconds):
         score.fallback_calls = runner.fallback_calls
         if runner.timed_out:
             score.status = "timeout"
-            score.detail = f"Decision exceeded {seconds:g}s. {score.detail}".strip()
+            score.detail = f"{runner.step_timeouts} decision(s) exceeded {seconds:g}s. {score.detail}".strip()
     return score, replay
 
 
@@ -596,6 +632,62 @@ def positive_int(value):
     return number
 
 
+def batch_cached_result(output, key):
+    try:
+        payload = json.loads(output.read_text(encoding="utf-8"))
+    except (FileNotFoundError, UnicodeError, ValueError):
+        return None
+    if (isinstance(payload, dict) and payload.get("cache_key") == key
+            and isinstance(payload.get("events"), list)):
+        return payload
+    return None
+
+
+def run_batch(args):
+    policy = args.policies[0].resolve()
+    mode = "step" if args.step_seconds is not None else "case"
+    seconds = args.step_seconds if mode == "step" else args.case_seconds
+    fingerprint = policy_hash(policy)
+    directory = args.results_dir / f"{policy.stem}-{fingerprint}" / f"{mode}-{seconds!r}s"
+    cases = list(actual_cases([], args.requests_dir))
+    if not cases:
+        raise ValueError(f"No request JSON files in {args.requests_dir}")
+
+    jobs = []
+    for case in cases:
+        output = result_file(directory, case.request_file.stem, policy.stem)
+        inputs = json.dumps([case.config, fingerprint, mode, seconds], sort_keys=True)
+        key = hashlib.sha256(inputs.encode()).hexdigest()
+        cached = not args.refresh and batch_cached_result(output, key) is not None
+        jobs.append((case, output, key, cached))
+
+    total = len(jobs)
+    completed = sum(cached for _, _, _, cached in jobs)
+    print(f"[{completed}/{total}] matching results already saved in {directory}", flush=True)
+    for case, output, key, cached in jobs:
+        if cached:
+            print(f"[{completed}/{total}] SKIP {case.request_file.name}", flush=True)
+            continue
+        if args.saved_only:
+            continue
+        print(f"[{completed}/{total}] RUN {case.request_file.name}", flush=True)
+        score, replay = evaluate(
+            case, policy, seconds if mode == "step" else math.inf,
+            case_seconds=seconds if mode == "case" else None, retry_steps=mode == "step", batch=True,
+        )
+        if replay is None:
+            print(f"[{completed}/{total}] {score.status.upper()} {case.request_file.name}: {score.detail}",
+                  flush=True)
+            continue
+        payload = dict(replay, case=case.request_file.stem, request_file=str(case.request_file),
+                       cache_key=key, time_limit_mode=mode, time_limit_s=seconds, score=asdict(score))
+        write_json(output, payload)
+        completed += 1
+        print(f"[{completed}/{total}] SAVED {output.name} ({score.status})", flush=True)
+    print(f"[{completed}/{total}] complete", flush=True)
+    return 0 if completed == total else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run paired online elevator benchmarks.")
     parser.add_argument("policies", type=Path, nargs="*", help="Python files exposing decide(**state)")
@@ -618,6 +710,11 @@ def main():
     parser.add_argument("--door-time", type=positive_int, help="Export: door time (default: 1)")
     parser.add_argument("--travel-time", type=positive_int, help="Export: travel time per floor (default: 1)")
     parser.add_argument("--seed", type=int, default=42)
+    batch_limit = parser.add_mutually_exclusive_group()
+    batch_limit.add_argument("--step-seconds", type=float,
+                             help="Run one policy on every request JSON, with seconds per joint decision")
+    batch_limit.add_argument("--case-seconds", type=float,
+                             help="Run one policy on every request JSON, with seconds per request file")
     parser.add_argument("--decision-timeout", type=float, default=2,
                         help="Wall-clock seconds per joint decision (default 2)")
     parser.add_argument("--csv", type=Path, help="Write one row per policy and case")
@@ -640,6 +737,19 @@ def main():
     for path in args.policies:
         if path.suffix != ".py" or not path.is_file():
             parser.error(f"Policy must be an existing .py file: {path}")
+
+    batch_seconds = args.step_seconds if args.step_seconds is not None else args.case_seconds
+    if batch_seconds is not None:
+        if not math.isfinite(batch_seconds) or batch_seconds <= 0:
+            parser.error("The batch time limit must be positive and finite.")
+        if (len(args.policies) != 1 or args.input or args.export_requests
+                or args.actual_input or args.actual_requests_dir or args.csv
+                or args.compare_csv or args.trace_dir):
+            parser.error("Batch mode takes one policy and reads the request files from --requests-dir.")
+        try:
+            return run_batch(args)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
 
     if args.export_requests:
         if (args.policies or args.csv or args.compare_csv or args.trace_dir or args.refresh
@@ -755,4 +865,4 @@ def main():
 
 if __name__ == "__main__":
     mp.freeze_support()
-    main()
+    sys.exit(main())

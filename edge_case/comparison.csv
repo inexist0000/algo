@@ -1,0 +1,9 @@
+variant,new_passengers,rms,wall_seconds,stops,first_passenger_seconds,new_passenger_min_seconds,new_passenger_max_seconds,result
+offline_bb_e1_lookahead_10,99,363.3786455,0.359,1 -> 3 -> 1 -> 4,123,365,365,results/offline_bb_e1_lookahead_10/3f_1_4f_99_offline_bb_e1_lookahead_10.json
+offline_bb_e1_lookahead_10,100,363.394734,0.359,1 -> 3 -> 1 -> 4,123,365,365,results/offline_bb_e1_lookahead_10/3f_1_4f_100_offline_bb_e1_lookahead_10.json
+offline_bb_e1_lookahead_62,99,183.6548938,0.359,1 -> 4 -> 3,306,182,182,results/offline_bb_e1_lookahead_62/3f_1_4f_99_offline_bb_e1_lookahead_62.json
+offline_bb_e1_lookahead_62,100,190.7052051,0.422,1 -> 1 -> 4 -> 3 -> 1 -> 4,306,182,548,results/offline_bb_e1_lookahead_62/3f_1_4f_100_offline_bb_e1_lookahead_62.json
+,,,,,,,,
+,,,,,,,,
+online_route_cost,99,244.5514261,0.39,1 -> 1 -> 4 -> 3,367,243,243,results/online_route_cost/3f_1_4f_99.json
+online_route_cost,100,250.7695285,0.453,1 -> 1 -> 4 -> 3 -> 1 -> 4,367,243,609,results/online_route_cost/3f_1_4f_100.json

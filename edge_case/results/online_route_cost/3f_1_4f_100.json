@@ -1,0 +1,2317 @@
+{
+  "algorithm": "branch_and_bound_route_cost_assignment_online",
+  "evaluation": "rms",
+  "value": 250.76952852299175,
+  "commands": [
+    "o c u d o c u u u o c d o c d d o c u u u o c"
+  ],
+  "request_to_dropoff": [
+    367,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    243,
+    609
+  ],
+  "events": [
+    {
+      "time": 0,
+      "event": "request",
+      "passenger": 1,
+      "floor": 1
+    },
+    {
+      "time": 0,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "o",
+      "ends_at": 1
+    },
+    {
+      "time": 1,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 1
+    },
+    {
+      "time": 1,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "c",
+      "ends_at": 2
+    },
+    {
+      "time": 2,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "u",
+      "ends_at": 62
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 2,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 3,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 4,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 5,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 6,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 7,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 8,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 9,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 10,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 11,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 12,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 13,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 14,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 15,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 16,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 17,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 18,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 19,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 20,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 21,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 22,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 23,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 24,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 25,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 26,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 27,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 28,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 29,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 30,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 31,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 32,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 33,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 34,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 35,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 36,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 37,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 38,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 39,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 40,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 41,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 42,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 43,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 44,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 45,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 46,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 47,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 48,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 49,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 50,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 51,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 52,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 53,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 54,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 55,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 56,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 57,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 58,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 59,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 60,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 61,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 62,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 63,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 64,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 65,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 66,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 67,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 68,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 69,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 70,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 71,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 72,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 73,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 74,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 75,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 76,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 77,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 78,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 79,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 80,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 81,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 82,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 83,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 84,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 85,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 86,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 87,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 88,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 89,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 90,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 91,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 92,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 93,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 94,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 95,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 96,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 97,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 98,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 99,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 100,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "request",
+      "passenger": 101,
+      "floor": 1
+    },
+    {
+      "time": 62,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 2,
+      "command": "d",
+      "ends_at": 122
+    },
+    {
+      "time": 122,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "o",
+      "ends_at": 123
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 2
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 3
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 4
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 5
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 6
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 7
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 8
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 9
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 10
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 11
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 12
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 13
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 14
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 15
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 16
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 17
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 18
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 19
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 20
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 21
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 22
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 23
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 24
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 25
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 26
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 27
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 28
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 29
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 30
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 31
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 32
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 33
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 34
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 35
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 36
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 37
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 38
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 39
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 40
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 41
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 42
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 43
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 44
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 45
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 46
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 47
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 48
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 49
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 50
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 51
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 52
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 53
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 54
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 55
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 56
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 57
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 58
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 59
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 60
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 61
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 62
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 63
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 64
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 65
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 66
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 67
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 68
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 69
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 70
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 71
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 72
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 73
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 74
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 75
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 76
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 77
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 78
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 79
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 80
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 81
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 82
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 83
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 84
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 85
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 86
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 87
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 88
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 89
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 90
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 91
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 92
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 93
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 94
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 95
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 96
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 97
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 98
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 99
+    },
+    {
+      "time": 123,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 100
+    },
+    {
+      "time": 123,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "c",
+      "ends_at": 124
+    },
+    {
+      "time": 124,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "u",
+      "ends_at": 184
+    },
+    {
+      "time": 184,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 2,
+      "command": "u",
+      "ends_at": 244
+    },
+    {
+      "time": 244,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 3,
+      "command": "u",
+      "ends_at": 304
+    },
+    {
+      "time": 304,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "o",
+      "ends_at": 305
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 2
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 3
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 4
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 5
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 6
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 7
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 8
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 9
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 10
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 11
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 12
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 13
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 14
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 15
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 16
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 17
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 18
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 19
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 20
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 21
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 22
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 23
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 24
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 25
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 26
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 27
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 28
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 29
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 30
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 31
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 32
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 33
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 34
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 35
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 36
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 37
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 38
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 39
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 40
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 41
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 42
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 43
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 44
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 45
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 46
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 47
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 48
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 49
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 50
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 51
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 52
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 53
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 54
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 55
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 56
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 57
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 58
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 59
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 60
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 61
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 62
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 63
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 64
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 65
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 66
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 67
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 68
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 69
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 70
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 71
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 72
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 73
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 74
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 75
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 76
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 77
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 78
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 79
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 80
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 81
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 82
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 83
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 84
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 85
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 86
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 87
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 88
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 89
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 90
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 91
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 92
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 93
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 94
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 95
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 96
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 97
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 98
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 99
+    },
+    {
+      "time": 305,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 100
+    },
+    {
+      "time": 305,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "c",
+      "ends_at": 306
+    },
+    {
+      "time": 306,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "d",
+      "ends_at": 366
+    },
+    {
+      "time": 366,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 3,
+      "command": "o",
+      "ends_at": 367
+    },
+    {
+      "time": 367,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 3,
+      "passenger": 1
+    },
+    {
+      "time": 367,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 3,
+      "command": "c",
+      "ends_at": 368
+    },
+    {
+      "time": 368,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 3,
+      "command": "d",
+      "ends_at": 428
+    },
+    {
+      "time": 428,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 2,
+      "command": "d",
+      "ends_at": 488
+    },
+    {
+      "time": 488,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "o",
+      "ends_at": 489
+    },
+    {
+      "time": 489,
+      "event": "pickup",
+      "elevator": 1,
+      "floor": 1,
+      "passenger": 101
+    },
+    {
+      "time": 489,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "c",
+      "ends_at": 490
+    },
+    {
+      "time": 490,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 1,
+      "command": "u",
+      "ends_at": 550
+    },
+    {
+      "time": 550,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 2,
+      "command": "u",
+      "ends_at": 610
+    },
+    {
+      "time": 610,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 3,
+      "command": "u",
+      "ends_at": 670
+    },
+    {
+      "time": 670,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "o",
+      "ends_at": 671
+    },
+    {
+      "time": 671,
+      "event": "dropoff",
+      "elevator": 1,
+      "floor": 4,
+      "passenger": 101
+    },
+    {
+      "time": 671,
+      "event": "action_start",
+      "elevator": 1,
+      "floor": 4,
+      "command": "c",
+      "ends_at": 672
+    }
+  ]
+}
